@@ -9,6 +9,13 @@
  * selectors   mechanical gear controls, in the order they appear on the machine
  * rpm(s)      fixed speed, or {min, max} when a potentiometer sets the speed
  * feed(s)     {long, cross} in mm/rev and thread pitch in mm
+ *
+ * Optional, for machines that differ from a big centre lathe:
+ * fixedNut    the lead screw nut cannot be opened: feed and thread share one
+ *             coupling, the way back is made by reversing the motor
+ * grip        clamping force of the chuck in N (default 21000)
+ * maxWork     largest bar the chuck takes
+ * oil         a brush with cutting oil instead of a coolant pump
  */
 
 const WEILER_CHANGE_GEARS = { G: 1.75 };
@@ -28,6 +35,10 @@ const PRAKTIKANT_PITCH = {
 const EMCO_LONG = [[0.045, 0.09, 0.18, 0.36], [0.056, 0.112, 0.225, 0.45], [0.07, 0.14, 0.281, 0.562], [0.084, 0.168, 0.337, 0.675], [0.098, 0.196, 0.393, 0.787]];
 const EMCO_CROSS = [[0.023, 0.046, 0.092, 0.185], [0.029, 0.058, 0.118, 0.232], [0.036, 0.072, 0.145, 0.29], [0.043, 0.087, 0.174, 0.348], [0.05, 0.101, 0.203, 0.406]];
 const EMCO_PITCH = [[0.4, 0.8, 1.6, 3.2], [0.5, 1, 2, 4], [0.625, 1.25, 2.5, 5], [0.75, 1.5, 3, 6], [0.875, 1.75, 3.5, 7]];
+
+// Manual Compact 5: two feeds and five threads with the automatic feed, ten more
+// threads with the change gear set. The lead screw (1.5 mm) also drives the feed.
+const COMPACT_LEAD = [0.07, 0.14, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 1, 1.25, 1.5, 1.75, 2, 2.5];
 
 const COMMODOR_BASE = [1, 1.125, 1.25, 1.375, 1.5, 1.75, 1.875, 2];
 const COMMODOR_MULT = [0.25, 0.5, 1, 2, 4];
@@ -56,6 +67,23 @@ export const SPECS = [
       const long = PRAKTIKANT_FEED[k][s.eh];
       return { long, cross: long * 0.32, pitch: PRAKTIKANT_PITCH[k][s.eh] };
     },
+  },
+  {
+    id: 'compact-5', name: 'EMCO Compact 5', short: 'Compact 5', phase: 1,
+    centers: 350, centerHeight: 65, swing: 130, swingCross: 80, bore: 16, power: [0.3, 0.3],
+    speedText: '200 – 2 400', speeds: 6, feeds: 2, threads: '0,25 – 2,5', quill: 35, taper: 'MK1', quillD: 22,
+    size: [760, 410, 230], mass: 20, axisHeight: 1095,
+    travel: { z: [44, 385], x: [-10, 46], comp: 45 },
+    chuck: { d: 80, body: 42, jaw: 24, maxRpm: 3000 }, grip: 9000, maxWork: 60,
+    dial: { z: 1.5, zDiv: 0.05, x: 1, xDiv: 0.05, comp: 1, compDiv: 0.05, quill: 1.5, quillDiv: 0.05 },
+    leadscrew: 1.5, backlash: 0.1, stiffness: 7000, dro: false, coolantStd: false, accel: 2400, fixedNut: true, oil: true,
+    selectors: [
+      // Belt: BC runs over the idler pulley, AC straight from the motor.
+      { id: 'belt', group: 'speed', positions: ['BC1', 'BC2', 'BC3', 'AC1', 'AC2', 'AC3'], value: 2 },
+      { id: 'gears', group: 'feed', list: true, positions: COMPACT_LEAD.map(String), value: 0 },
+    ],
+    rpm: (s) => [200, 330, 550, 950, 1500, 2400][s.belt],
+    feed: (s) => ({ long: COMPACT_LEAD[s.gears], cross: 0, pitch: COMPACT_LEAD[s.gears] }),
   },
   {
     id: 'emcomat-17d', name: 'EMCO Emcomat 17D', short: 'Emcomat 17D', phase: 3,
@@ -102,4 +130,10 @@ export const SPECS = [
   },
 ];
 
+/** Shortest stick-out: bars thicker than the spindle bore cannot go through. */
+export function minStickOut(s, d, len) {
+  const jaw = s.chuck.jaw - 2, deep = s.chuck.body + s.chuck.jaw + 150;
+  return d < s.bore - 1 ? Math.max(8, len - deep) : Math.max(8, len - jaw);
+}
+export const fits = (s, stock) => stock.d <= (s.maxWork ?? Infinity);
 export const spec = (id) => SPECS.find((m) => m.id === id);

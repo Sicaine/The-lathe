@@ -1,4 +1,5 @@
 import { Emitter, clamp, damp } from '../core/events.js';
+import { minStickOut } from '../machines/specs.js';
 import { GRADES, tipOffset, tipProfile } from './tools.js';
 import { NT, Workpiece } from './workpiece.js';
 
@@ -24,7 +25,7 @@ export class Lathe extends Emitter {
     this.stallTime = 0;
 
     const { travel } = spec;
-    this.car = Math.min(300, travel.z[1]); this.cross = 90; this.comp = 20; this.compAngle = 0;
+    this.car = Math.min(300, travel.z[1]); this.cross = Math.min(90, travel.x[1]); this.comp = 20; this.compAngle = 0;
     this.pending = { z: 0, x: 0, comp: 0, quill: 0 };
     this.dial = { z: 0, x: 0, comp: 0, quill: 0 }; // handwheel travel, unwrapped
     this.zero = { z: 0, x: 0, comp: 0, quill: 0 }; // scale ring settings
@@ -62,6 +63,8 @@ export class Lathe extends Emitter {
     const r = this.spec.rpm(this.sel);
     return typeof r === 'number' ? r : r.min + (r.max - r.min) * this.pot;
   }
+  /** Closest distance between carriage and tailstock. */
+  get gap() { return this.spec.centerHeight < 100 ? 26 : 50; }
   get gear() { return this.spec.feed(this.sel); }
   get jawFace() { return this.spec.chuck.body + this.spec.chuck.jaw; }
 
@@ -161,7 +164,9 @@ export class Lathe extends Emitter {
   setPot(v) { this.pot = clamp(v, 0, 1); this.emit('control', { id: 'pot', value: this.pot }); }
 
   setFeed(axis) {
+    if (axis === 'x' && !this.gear.cross) { this.emit('blocked', { id: 'noCross' }); return false; }
     if (axis && this.halfNut) { this.emit('blocked', { id: 'nutLocked' }); return false; }
+    if (axis === 'z' && this.spec.fixedNut && this.feedAxis !== 'z') this.#meshLeadScrew();
     this.feedAxis = axis;
     this.emit('control', { id: 'feed', value: axis });
     return true;
@@ -170,15 +175,16 @@ export class Lathe extends Emitter {
     if (this.spinning) { this.emit('grind', {}); this.violate('shiftRunning'); return false; }
     this.feedDir = d; this.emit('control', { id: 'feedDir', value: d }); return true;
   }
+  /** Nut or coupling catch only where the lead screw lines up with the spindle. */
+  #meshLeadScrew() {
+    const ls = this.spec.leadscrew, drive = this.feedDir * this.gear.pitch * this.revs, off = (((this.car - drive) % ls) + ls) % ls;
+    this.car += off < ls / 2 ? -off : ls - off;
+  }
   /** The half nut only drops in where the lead screw thread lines up. */
   setHalfNut(on) {
     if (on && this.feedAxis) { this.emit('blocked', { id: 'feedLocked' }); return false; }
-    if (on) {
-      const ls = this.spec.leadscrew;
-      const drive = this.feedDir * this.gear.pitch * this.revs;
-      const off = (((this.car - drive) % ls) + ls) % ls;
-      this.car += off < ls / 2 ? -off : ls - off;
-    }
+    if (on && this.spec.fixedNut) return this.setFeed('z');
+    if (on) this.#meshLeadScrew();
     this.halfNut = on;
     this.emit('control', { id: 'halfNut', value: on });
     return true;
@@ -235,9 +241,7 @@ export class Lathe extends Emitter {
     const maxClamp = this.spec.chuck.jaw - 2;
     const wall = part.wall(part.cell(b - 3));
     const r = Math.max(part.outer(a + 5).d / 2, wall.ro);
-    const passes = r * 2 < this.spec.bore - 1;
-    const minOut = passes ? Math.max(8, len - (this.jawFace + 150)) : len - maxClamp;
-    const out = clamp(stickOut, Math.max(6, minOut), len - 8);
+    const out = clamp(stickOut, minStickOut(this.spec, r * 2, len), len - 8);
     const clampLen = Math.min(maxClamp, len - out);
     const z0 = this.jawFace + out - b;
     const known = part.surface(a + 10).cut > 0.8;
@@ -355,10 +359,10 @@ export class Lathe extends Emitter {
     const { travel, backlash } = this.spec;
     let dz = take('z');
     this.dial.z += dz;
-    const zMax = Math.min(travel.z[1], this.tail.z - 45);
+    const zMax = Math.min(travel.z[1], this.tail.z - this.gap + 5);
     if (this.spinning && !this.locked.z) {
       if (this.halfNut) dz = this.feedDir * this.gear.pitch * dRev;
-      else if (this.feedAxis === 'z') dz = this.feedDir * this.gear.long * Math.abs(dRev);
+      else if (this.feedAxis === 'z') dz = this.feedDir * this.gear.long * (this.spec.fixedNut ? dRev : Math.abs(dRev));
     }
     let car = this.car + dz;
     if (this.stopZ !== null && car < this.stopZ && this.car >= this.stopZ - 1e-6) {
@@ -433,7 +437,7 @@ export class Lathe extends Emitter {
     const moved = Math.hypot(to[0] - from[0], to[1] - from[1]);
 
     // Tool against chuck
-    const jawR = Math.max(wp ? wp.clampR + 26 : 40, 44);
+    const q = Math.min(1, chuck.d / 160), jawR = Math.max(wp ? wp.clampR + 26 * q : 40 * q, 44 * q);
     const inJaw = to[0] < this.jawFace - 0.2 && Math.abs(to[1]) < jawR, inBody = to[0] < chuck.body && Math.abs(to[1]) < chuck.d / 2;
     if ((inJaw || inBody) && !(tool.kind === 'int' && wp && to[1] < this.#boreRoom(to[0]))) {
       if (this.spinning) { this.crash('hitChuck'); return 0; }
@@ -537,7 +541,7 @@ export class Lathe extends Emitter {
     const feed = Math.max(0.004, Math.hypot(to[0] - from[0], to[1] - from[1]) / revs);
     const width = tool.width || Math.max(res.depth, area / feed);
     const h = Math.max(0.004, area / Math.max(width, 0.02));
-    const wrong = this.rpm < 0 && !this.halfNut; // rubbing on the back of the edge
+    const wrong = this.rpm < 0 && !this.halfNut && tool.op !== 'thread'; // rubbing on the back of the edge
     let kc = mat.kc11 * Math.max(h, 0.01) ** -mat.mc * (1 - (tool.rake - 6) * 0.012) * (1 + tool.wear * 0.9) * (1.15 - 0.15 * grade.sharp);
     if (wrong) kc *= 4;
     if (Math.abs(tool.height) > 0.5) kc *= 1.4;
@@ -600,7 +604,7 @@ export class Lathe extends Emitter {
 
     // Work holding
     const wp = this.wp;
-    const hold = 21000 * wp.tight * (this.chuck === '4jaw' ? 1.3 : 1) * clamp(wp.clampLen / 18, 0.12, 1);
+    const hold = (this.spec.grip ?? 21000) * wp.tight * (this.chuck === '4jaw' ? 1.3 : 1) * clamp(wp.clampLen / 18, 0.12, 1);
     const slip = (0.24 * hold * wp.clampR) / 1000;
     const lever = Math.max(2, to[0] - this.jawFace);
     const bend = (Math.hypot(force, force * 0.4) * lever) / 1000;
@@ -629,7 +633,7 @@ export class Lathe extends Emitter {
     c.depth = over; c.feed = Math.abs(dRev) ? Math.abs(this.car - (this.lastCar ?? this.car)) / Math.abs(dRev) : 0; this.lastCar = this.car;
     if (over > 1.1) { this.breakTool('toolOverload'); return 1; }
     const wp = this.wp, bend = (c.force * Math.max(2, to[0] - this.jawFace)) / 1000;
-    if (bend > ((wp.supported ? 12 : 1) * 21000 * wp.tight * clamp(wp.clampLen / 18, 0.12, 1) * (wp.clampLen * 0.45 + wp.clampR * 0.25)) / 1000) this.crash('workThrown');
+    if (bend > ((wp.supported ? 12 : 1) * (this.spec.grip ?? 21000) * wp.tight * clamp(wp.clampLen / 18, 0.12, 1) * (wp.clampLen * 0.45 + wp.clampR * 0.25)) / 1000) this.crash('workThrown');
     return 1;
   }
 
@@ -655,10 +659,17 @@ export class Lathe extends Emitter {
 
   // --- tailstock -----------------------------------------------------------
 
+  /** How deep the tool in the quill slides into the hole without cutting. */
+  openDepth() {
+    const d = this.tail.tool?.d, { part } = this.wp; if (!d) return 0;
+    const end = part.cell(part.extent()[1] - 0.05); let i = end;
+    while (i > 0 && part.wall(i).ri * 2 > d - 0.05) i--;
+    return Math.max(0, (end - i) * part.dz - 1);
+  }
   moveTail(z) {
     if (this.tail.locked) { this.emit('blocked', { id: 'tailLocked' }); return; }
     const reach = this.tail.tool?.reach ?? 0;
-    const min = Math.max(this.car + 50, this.wp ? this.wp.z0 + this.wp.part.extent()[1] + reach + this.tail.quill - this.tail.inHole + 0.2 : 200);
+    const min = Math.max(this.car + this.gap, this.wp ? this.wp.z0 + this.wp.part.extent()[1] + reach + this.tail.quill - Math.max(this.tail.inHole, this.openDepth()) + 0.2 : 200);
     this.tail.z = clamp(z, Math.min(min, this.spec.centers + 40), this.spec.centers + 60);
     if (this.wp) this.wp.supported = false;
     this.tail.inHole = 0;
