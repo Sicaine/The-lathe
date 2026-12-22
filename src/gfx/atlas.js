@@ -1,10 +1,10 @@
 /** Shelf-packed canvas atlas for scales, plates and lettering. */
 export class Atlas {
-  constructor(width = 2048, height = 3584) {
+  constructor(width = 2048, height = 4608) {
     this.width = width; this.height = height;
     this.canvas = document.createElement('canvas'); this.canvas.width = width; this.canvas.height = height;
     this.ctx = this.canvas.getContext('2d');
-    this.y = 4; this.shelves = []; this.map = new Map();
+    this.y = 4; this.shelves = []; this.map = new Map(); this.fresh = true;
   }
   add(key, w, h, draw) {
     if (this.map.has(key)) return this.map.get(key);
@@ -16,7 +16,7 @@ export class Atlas {
     const c = this.ctx;
     c.save(); c.translate(shelf.x, shelf.y); c.beginPath(); c.rect(0, 0, w, h); c.clip(); draw(c, w, h); c.restore();
     const W = this.width, H = this.height, r = [(shelf.x + 0.5) / W, (shelf.y + 0.5) / H, (shelf.x + w - 0.5) / W, (shelf.y + h - 0.5) / H];
-    shelf.x += w + 8; this.map.set(key, r);
+    shelf.x += w + 8; this.map.set(key, r); this.fresh = true;
     return r;
   }
   text(str, { px = 40, color = '#111', weight = 600, font = 'Barlow', bg, pad = 6, w, spacing = 0, align = 'center' } = {}) {

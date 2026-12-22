@@ -3,7 +3,7 @@ import { Emitter, clamp } from './core/events.js';
 import { M4 } from './core/math.js';
 import * as store from './core/store.js';
 import { Atlas } from './gfx/atlas.js';
-import { Node, Renderer, WorkView } from './gfx/renderer.js';
+import { Node, REFINE, Renderer, WorkView } from './gfx/renderer.js';
 import { num, t } from './i18n/index.js';
 import { buildMachine, fits, spec } from './machines/index.js';
 import { Kit } from './machines/parts.js';
@@ -16,7 +16,7 @@ import { Trainer } from './training/trainer.js';
 import { OrbitCamera } from './world/camera.js';
 import { Chips } from './world/chips.js';
 import { DroScreen } from './world/dro.js';
-import { PLACES, Workshop } from './world/workshop.js';
+import { PLACES, ROOM, Workshop } from './world/workshop.js';
 
 const T = M4.translate, BENCH_TOP = 970, BIN_SHOWN = 6;
 /** Closer camera places for a bench lathe: [eye, target]. */
@@ -42,18 +42,20 @@ export class App extends Emitter {
     this.tools = DEFAULT_TOOLS(); this.tailTools = new Map();
     this.items = []; this.hand = null; this.ordered = []; this.orders = [];
     this.delivered = []; this.views = new Map(); this.flying = null;
-    this.keys = new Set(); this.awake = 2; this.time = 0; this.station = 'machine'; this.playing = false; this.stats = { ms: 16, idle: false };
+    this.keys = new Set(); this.awake = 2; this.time = 0; this.station = 'machine'; this.playing = false; this.stats = { ms: 16, idle: false }; this.still = 0;
     this.trainer = new Trainer(this); this.coach = new Coach(this);
     this.settings = { quality: 'auto', coach: true, muted: false, ...JSON.parse(localStorage.getItem('lathe.settings') ?? '{}') };
     this.sound.mute(this.settings.muted); this.applyQuality();
     this.shop.setStock(this.stock);
+    new ResizeObserver(() => this.wake(0.2)).observe(canvas);
   }
   get stock() { return [...STANDARD_STOCK, ...this.ordered].slice(0, 24); }
   saveSettings() { localStorage.setItem('lathe.settings', JSON.stringify(this.settings)); }
   applyQuality() {
-    const q = this.settings.quality, dpr = Math.min(devicePixelRatio || 1, 2);
-    this.maxScale = q === 'low' ? Math.min(1, dpr * 0.75) : dpr;
-    Object.assign(this.r.quality, { scale: this.maxScale, ao: q !== 'low', bloom: q !== 'low', msaa: q === 'low' ? 2 : 4 });
+    const q = this.settings.quality, dpr = Math.min(devicePixelRatio || 1, 2), low = q === 'low', high = q === 'high';
+    this.maxScale = low ? Math.min(1, dpr * 0.75) : high ? Math.max(1.5, dpr) : dpr;
+    Object.assign(this.r.quality, { scale: this.maxScale, ao: !low, bloom: !low, msaa: low ? 2 : 4, deep: !low, taps: low ? 6 : high ? 18 : 12 });
+    this.stats.wait = 0;
     this.wake(1);
   }
   grade(tool) { return GRADES[tool.grade]; }
@@ -67,8 +69,7 @@ export class App extends Emitter {
     if (this.model) this.root.remove(this.model.root);
     if (!this.models[id]) {
       this.models[id] = buildMachine(id, this.kit);
-      if (this.r.atlas) this.r.gl.deleteTexture(this.r.atlas);
-      this.r.atlas = this.r.canvasTexture(this.atlas.canvas);
+      this.#lettering();
     }
     const m = this.model = this.models[id], L = this.lathe = new Lathe(spec(id)), s = m.style;
     this.root.add(m.root);
@@ -76,12 +77,14 @@ export class App extends Emitter {
     const tray = s.tray ?? { x: [-40, s.bedX1 ?? 900], z: [-f - 130, f + 190], y: H - L.spec.centerHeight - (s.bedH ?? 200) + 8 };
     if (this.chips) { this.chips.clear(); this.chips.tray = tray; } else this.chips = new Chips(this.r, tray);
     this.r.lamp = [250, H + 600, 250, 0.6];
-    this.shadowAll = true;
+    if (!this.r.probed) this.r.probe(this.shop.root, ROOM);
     if (m.screen) { this.screen.last = ''; this.screen.draw(L, t, num); m.screen.screen = this.screen.tex; }
     L.on('*', (type, d) => this.#event(type, d));
     this.controls = null; this.wake(2);
     this.emit('machine', { id });
   }
+  /** New lettering, for example on a delivered bar, has to reach the graphics card. */
+  #lettering() { if (this.atlas.fresh) { this.atlas.fresh = false; this.r.atlas = this.r.canvasTexture(this.atlas.canvas, this.r.atlas); } }
   get allControls() {
     const s = this.shop.controls, m = this.model.controls;
     if (this.controls?.a !== s || this.controls?.n !== s.length + m.length) this.controls = { a: s, n: s.length + m.length, list: [...m, ...s] };
@@ -225,20 +228,28 @@ export class App extends Emitter {
     const moving = cam.update(dt), busy = L.spinning || L.cut.active || chips || this.flying || this.keys.size || Object.values(L.pending).some((v) => Math.abs(v) > 1e-4);
     this.awake -= dt;
     this.#adapt(dt, busy || moving);
-    if (!busy && !moving && this.awake <= 0) { this.stats.idle = true; return false; }
-    this.stats.idle = false;
+    if (!busy && !moving && this.awake <= 0) {
+      // nothing changes any more: spend the time on a cleaner picture, then rest
+      if (this.settings.quality === 'low' || this.still >= REFINE) { this.stats.idle = true; return false; }
+      this.still++; this.draw(this.still); return true;
+    }
+    this.stats.idle = false; this.still = 0;
     this.root.update(null); this.#parts(dt, H); this.draw(); return true;
   }
-  draw() {
+  draw(still = 0) {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return;
-    this.r.resize(w, h); this.cam.apply(this.r, w / h); this.r.render(this.root, this.time);
+    this.#lettering(); this.r.resize(w, h); this.cam.apply(this.r, w / h); this.r.render(this.root, this.time, still);
   }
-  /** Lower the resolution when frames take too long, raise it when idle. */
+  /** Lower the resolution when frames take too long, raise it again as soon as there is room. */
   #adapt(dt, active) {
-    if (this.settings.quality !== 'auto' || !active || dt > 0.25) return;
-    const s = this.stats, q = this.r.quality; s.ms += (dt * 1000 - s.ms) * 0.04; s.hold = (s.hold ?? 2) - dt; if (s.hold > 0) return;
-    if (s.ms > 21 && q.scale > 0.6) { q.scale = Math.max(0.6, q.scale * 0.86); if (q.scale < 0.8) q.ao = false; s.hold = 2.5; s.dropped = (s.dropped ?? 0) + 1; }
-    else if (s.ms < 13 && q.scale < this.maxScale && (s.dropped ?? 0) < 4) { q.scale = Math.min(this.maxScale, q.scale * 1.12); if (q.scale > 0.85) q.ao = true; s.hold = 6; }
+    const s = this.stats, q = this.r.quality, max = this.maxScale;
+    if (this.settings.quality !== 'auto' || !active) return;
+    if (dt > 0.09) { s.hold = Math.max(s.hold ?? 0, 0.5); return; } // a hiccup, not the graphics card
+    s.ms += (dt * 1000 - s.ms) * 0.04; s.hold = (s.hold ?? 2) - dt; if (s.hold > 0) return;
+    if (s.ms > 21 && q.scale > 0.6) {
+      if (s.raised) s.wait = Math.min(240, (s.wait || 6) * 3); // the last step up was too much
+      s.raised = false; q.scale = Math.max(0.6, q.scale * 0.86); if (q.scale < 0.8) q.ao = false; s.hold = 2.5;
+    } else if (s.ms < 17.6 && q.scale < max) { s.raised = true; q.scale = Math.min(max, q.scale * 1.12); if (q.scale > 0.85) q.ao = true; s.hold = Math.max(4, s.wait || 0); }
   }
   #hammer(dt) {
     const h = this.model.ham, L = this.lathe; h.visible = !!L.indicator && !!L.wp && !!this.centering; if (!h.visible) return;
