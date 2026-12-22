@@ -20,7 +20,7 @@ export function evaluate(wp, spec, flipped) {
   return { ok: good === results.length, score: good / results.length, results, flipped };
 
   function within(v, nom, tol) { return Number.isFinite(v) && v >= nom + tol[0] - 1e-4 && v <= nom + tol[1] + 1e-4; }
-  function sample(a, b, n, fn) { const w = Math.min(1.2, (b - a) * 0.2); return Array.from({ length: n }, (_, i) => fn(at(a + w + ((b - a - 2 * w) * i) / Math.max(1, n - 1)))); }
+  function sample(a, b, n, fn) { const w = Math.min(1.5, /* clear of the largest nose radius */ (b - a) * 0.2); return Array.from({ length: n }, (_, i) => fn(at(a + w + ((b - a - 2 * w) * i) / Math.max(1, n - 1)))); }
   function check(f) {
     switch (f.t) {
       case 'len': return { value: L, ok: within(L, f.v, f.tol) };

@@ -1,3 +1,4 @@
+import { dialStep } from '../machines/specs.js';
 import { t } from '../i18n/index.js';
 import { pick, toScreen } from '../world/picker.js';
 import { M4 } from '../core/math.js';
@@ -57,7 +58,7 @@ export function bindInput(app, ui, cv) {
   cv.addEventListener('pointerleave', () => show(null));
   cv.addEventListener('wheel', (e) => {
     e.preventDefault(); if (!app.playing) return; const c = find(e), s = Math.sign(e.deltaY), m = L();
-    if (c?.kind === 'wheel' && !e.ctrlKey) { const div = m.spec.dial[`${c.axis}Div`] * (c.axis === 'x' ? 0.5 : 1); m.jog(c.axis, (c.axis === 'x' ? 1 : -1) * s * div * (e.shiftKey ? 10 : 1)); } else if (c?.kind === 'pot') m.setPot(m.pot - s * 0.02); else if (c?.kind === 'selector') { const q = m.spec.selectors.find((k) => k.id === c.id); if (q) m.select(c.id, m.sel[c.id] - s); } else app.cam.zoom(Math.exp(e.deltaY * 0.0011));
+    if (c?.kind === 'wheel' && !e.ctrlKey) { const div = dialStep(m.spec, c.axis); m.jog(c.axis, (c.axis === 'x' ? 1 : -1) * s * div * (e.shiftKey ? 10 : 1)); } else if (c?.kind === 'pot') m.setPot(m.pot - s * 0.02); else if (c?.kind === 'selector') { const q = m.spec.selectors.find((k) => k.id === c.id); if (q) m.select(c.id, m.sel[c.id] - s); } else app.cam.zoom(Math.exp(e.deltaY * 0.0011));
     app.wake();
   }, { passive: false });
 

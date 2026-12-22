@@ -78,6 +78,14 @@ Speeds, feeds and threads of the Praktikant and the Emcomat follow the tables in
 their manuals. For the Commodor only the limits are published. The speeds in
 between are the R5 standard series, and 40 of the 200 feeds are modelled.
 
+Travel per handwheel turn and the scale rings follow the manual for the
+Praktikant, and for the Compact 5 along and across. For the Emcomat the manual
+gives only the value of one line; the travel per turn comes from the scale rings
+in a brochure photo and is certain only for the top slide. For the Commodor
+nothing is published, it uses the values of the Praktikant. The top slide of the
+Compact 5 and the tailstock wheels of both EMCO machines are assumed. Arrow keys
+turn the wheels as fast as a hand does (`HAND` in `src/sim/lathe.js`).
+
 The Compact 5 follows its English manual: speeds, belt positions, feeds,
 threads, slide travels and dials. Its colours are a guess. Three things are
 additions for training that the original does not have: the chuck guard, the

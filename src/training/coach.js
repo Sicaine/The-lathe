@@ -1,5 +1,5 @@
 import { MATERIALS } from '../sim/materials.js';
-import { recommend } from '../sim/tools.js';
+import { feedFor, recommend } from '../sim/tools.js';
 
 /** Rules in order of importance: [id, severity, condition(lathe, app)] */
 const RULES = [
@@ -37,6 +37,6 @@ export class Coach {
   vars() {
     const m = this.app.lathe, tool = m.tool; if (!tool || !m.wp) return {};
     const r = recommend(tool, m.wp.part.mat, false, m.spec), d = Math.max(4, 2 * (m.cut.r || m.wp.part.stock.d / 2));
-    return { vc: Math.round(r.vc), n: Math.round((1000 * r.vc) / (Math.PI * d) / 10) * 10, f: r.feed.toFixed(2) };
+    return { vc: Math.round(r.vc), n: Math.round((1000 * r.vc) / (Math.PI * d) / 10) * 10, f: feedFor(r, m.spec, Math.abs(m.setRpm)).toFixed(2) };
   }
 }

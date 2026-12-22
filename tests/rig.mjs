@@ -37,8 +37,8 @@ class Rig {
     walk(0, { ...L.sel }); L.sel = best.sel; L.pot = best.pot; L.setLever(1); this.run(3); return this;
   }
   gear(key, want) {
-    const L = this.L, f = L.spec.selectors.filter((s) => s.group === 'feed'); let best = null;
-    const walk = (i, sel) => { if (i === f.length) { const e = Math.abs(Math.log(L.spec.feed(sel)[key] / want)); if (!best || e < best.e) best = { e, sel }; return; } f[i].positions.forEach((_, v) => walk(i + 1, { ...sel, [f[i].id]: v })); };
+    const L = this.L, f = L.spec.selectors.filter((s) => s.group === 'feed'), max = key === 'pitch' ? Infinity : (L.spec.feedMax?.[key === 'long' ? 'z' : 'x'] ?? Infinity) / Math.abs(L.setRpm); let best = null;
+    const walk = (i, sel) => { if (i === f.length) { const v = L.spec.feed(sel)[key], e = Math.abs(Math.log(v / want)) + (v > max ? 99 : 0); if (!best || e < best.e) best = { e, sel }; return; } f[i].positions.forEach((_, v) => walk(i + 1, { ...sel, [f[i].id]: v })); };
     walk(0, { ...L.sel }); L.sel = best.sel; return this;
   }
   tool(type, opt = {}, d = this.p.stock.d, fin = false) { this.stop(); this.L.car = Math.max(this.L.car, this.end + (type === 'bore' || type === 'threadInt' ? 125 : 100)); this.L.cross = Math.min(80, this.L.spec.travel.x[1]); const t = makeTool(type, { height: 0, ...opt }); this.L.setTool(t); this.t = t; const r = recommend(t, this.part.mat, fin, this.L.spec); return this.speed(rpmFor(r.vc, d)); }
