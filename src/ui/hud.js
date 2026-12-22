@@ -1,5 +1,6 @@
+import { dialStep } from '../machines/specs.js';
 import { num, t } from '../i18n/index.js';
-import { recommend } from '../sim/tools.js';
+import { feedFor, recommend, rpmFor } from '../sim/tools.js';
 import { Live, h, icon } from './dom.js';
 
 const STATIONS = [['machine', 'machine'], ['work', 'eye'], ['head', 'gear'], ['tail', 'tail'], ['rack', 'rack'], ['cabinet', 'tool'], ['bench', 'measure'], ['bin', 'bin']];
@@ -19,10 +20,10 @@ export function topBar(app, ui) {
 
 /** Handwheel with scale ring. Drag it around, scroll it, or use the keys. */
 function wheel(app, live, axis, label) {
-  const L = () => app.lathe, per = L().spec.dial[axis], div = L().spec.dial[`${axis}Div`] * (axis === 'x' ? 0.5 : 1), sign = axis === 'x' ? -1 : 1;
+  const L = () => app.lathe, per = L().spec.dial[axis], div = dialStep(L().spec, axis), dia = axis === 'x' && L().spec.dial.xDia, sign = axis === 'x' ? -1 : 1;
   const ticks = Array.from({ length: 40 }, (_, i) => `<path d="M50 ${i % 10 ? 7 : 4}V${i % 5 ? 11 : 14}" transform="rotate(${i * 9} 50 50)"/>`).join('');
   const face = h('div.face', { html: `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" class="rim"/><g class="ticks">${ticks}</g><circle cx="50" cy="50" r="31" class="hub"/><circle cx="50" cy="28" r="7.500" class="grip"/></svg>`.replace('7.500', '7.5') });
-  const el = h(`div.wheel.w-${axis}`, { role: 'slider', tabindex: 0, 'aria-label': t(`axis.${axis}`), title: t('wheel.hint') }, h('i.mark'), face, live.text('output', () => num(L().dialValue(axis), 2)), h('span.name', label), h('button.zero', { type: 'button', title: t('wheel.zero'), onclick: () => L().zeroDial(axis) }, '0'));
+  const el = h(`div.wheel.w-${axis}`, { role: 'slider', tabindex: 0, 'aria-label': t(`axis.${axis}`), title: (axis === 'x' ? `${t(dia ? 'wheel.dia' : 'wheel.way')} ` : '') + t('wheel.hint') }, h('i.mark'), face, live.text('output', () => (dia ? 'Ø ' : '') + num(L().dialValue(axis), 2)), h('span.name', label), h('button.zero', { type: 'button', title: t('wheel.zero'), onclick: () => L().zeroDial(axis) }, '0'));
   live.watch(() => Math.round((L().dial[axis] / per) * 3600) / 10, (a) => { face.style.transform = `rotate(${a}deg)`; });
   let last = null; const ang = (e) => { const r = face.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2); };
   face.addEventListener('pointerdown', (e) => { last = ang(e); face.setPointerCapture(e.pointerId); e.preventDefault(); });
@@ -76,7 +77,7 @@ export function monitor(app, ui) {
   const row = (id, unit, get, bar, bad) => { const b = h('i.bar', h('i')), r = h('div.m', { title: t(`mon.${id}.t`) }, h('span', t(`mon.${id}`)), live.text('output', get), h('small', unit), bar && b); if (bar) live.watch(() => Math.round(Math.min(1, bar()) * 50) / 50, (v) => { b.firstChild.style.transform = `scaleX(${v})`; }); if (bad) live.cls(r, 'bad', bad); return r; };
   const tempT = () => (L().tail.drilling ? L().tail.tool?.temp : L().tool?.temp) ?? 20;
   const partT = () => { const w = L().wp; return w ? w.part.tempAt(Math.max(1, (w.part.extent()[1] + L().clampZ) / 2)) : 20; };
-  const rec = () => { const w = L().wp, q = L().tool; if (!w || !q) return ''; const r = recommend(q, w.part.mat, false, L().spec); return t('mon.rec', { vc: Math.round(r.vc), f: num(r.feed, 2) }); };
+  const rec = () => { const w = L().wp, q = L().tool; if (!w || !q) return ''; const r = recommend(q, w.part.mat, false, L().spec); return t('mon.rec', { vc: Math.round(r.vc), f: num(feedFor(r, L().spec, Math.min(app.maxRpm, rpmFor(r.vc, Math.max(4, w.part.stock.d)))), 2) }); };
   const el = h('aside.monitor', { 'aria-label': t('mon') },
     h('div.warp', h('span', t('warp')), live.seg([[1, '1×'], [4, '4×'], [10, '10×']], () => L().warp, (v) => { L().warp = v; })),
     row('vc', 'm/min', () => (on() ? num(L().cut.vc, 0) : '–')), row('f', 'mm', () => (on() ? num(L().cut.feed, 2) : '–')), row('ap', 'mm', () => (on() ? num(L().cut.depth, 2) : '–')),

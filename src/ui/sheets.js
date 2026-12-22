@@ -1,7 +1,7 @@
 import { num, t, languages, lang } from '../i18n/index.js';
 import { MATERIALS, ORDER_DIAMETERS, ORDER_LENGTHS, stockMass, stockPrice } from '../sim/materials.js';
 import { minStickOut } from '../machines/specs.js';
-import { GRADES, TOOL_TYPES, recommend, rpmFor } from '../sim/tools.js';
+import { GRADES, TOOL_TYPES, feedFor, recommend, rpmFor } from '../sim/tools.js';
 import { evaluate } from '../training/inspect.js';
 import { btn, h, rich } from './dom.js';
 import { featureText } from './texts.js';
@@ -111,7 +111,7 @@ export function tools(app, ui, live) {
   const L = app.lathe, want = app.trainer.nextStep?.v?.types ?? [], sel = app.tools.find((q) => q.id === ui.state.tool) ?? L.tool ?? app.tools[0], T = TOOL_TYPES[sel.type], mat = app.workMaterial;
   const grid = h('div.toolgrid', app.tools.map((q) => h('button', { type: 'button', class: `${q === sel ? 'on' : ''} ${want.includes(q.type) ? 'want' : ''} ${q === L.tool ? 'in' : ''}`, 'aria-pressed': String(q === sel), title: t(`tool.${q.type}`), onclick: () => { ui.state.tool = q.id; ui.refresh(); } }, h('i', { html: toolIcon(q) }), h('b', q.id), h('span', t(`tool.${q.type}`)), live.cls(h('i.w'), 'bad', () => q.wear > 0.7 || q.broken))));
   const opt = (k, list, name) => list?.length > 1 && field(t(`tool.${k}`), live.seg(list.map((v) => [v, name(v)]), () => sel[k], (v) => { const n = app.vary(sel, { [k]: v }); ui.state.tool = n.id; ui.refresh(); }));
-  const d = Math.max(5, app.trainer.activeSpec?.stock.d ?? app.lathe.wp?.part.stock.d ?? 30), row = (fin) => { const r = recommend(sel, mat, fin, app.lathe.spec); return h('tr', h('th', t(fin ? 'rec.finish' : 'rec.rough')), h('td', num(r.vc, 0)), h('td', num(r.feed, 2)), h('td', num(r.ap, 2)), h('td', num(Math.round(Math.min(app.maxRpm, rpmFor(r.vc, d)) / 10) * 10, 0))); };
+  const d = Math.max(5, app.trainer.activeSpec?.stock.d ?? app.lathe.wp?.part.stock.d ?? 30), row = (fin) => { const r = recommend(sel, mat, fin, app.lathe.spec); const n = Math.min(app.maxRpm, rpmFor(r.vc, d)); return h('tr', h('th', t(fin ? 'rec.finish' : 'rec.rough')), h('td', num(r.vc, 0)), h('td', num(feedFor(r, app.lathe.spec, n), 2)), h('td', num(r.ap, 2)), h('td', num(Math.round(n / 10) * 10, 0))); };
   const g = GRADES[sel.grade], turning = ['turn', 'bore'].includes(sel.op);
   const hgt = () => sel.height;
   return [grid, h('div.toolhead', h('h4', `${sel.id} · ${t(`tool.${sel.type}`)}`), h('p', t(`tool.${sel.type}.t`))),
@@ -145,7 +145,7 @@ export function tail(app, ui, live) {
 /** Hold-to-turn buttons for the quill wheel. */
 function crank(app, label) {
   const hold = (v) => { let id; const go = (e) => { e.preventDefault(); let last = performance.now(); const f = (n) => { app.lathe.jog('quill', v * ((n - last) / 1000)); last = n; id = requestAnimationFrame(f); }; id = requestAnimationFrame(f); }; const end = () => cancelAnimationFrame(id); return { onpointerdown: go, onpointerup: end, onpointerleave: end, onpointercancel: end }; };
-  return h('div.crank', h('span', label), [[-20, '⇥'], [-4, '→'], [1, '←'], [2.5, '⟵'], [12, '⇤']].map(([v, s]) => h('button.btn', { type: 'button', title: `${num(v, 1)} mm/s`, ...hold(v) }, `${s} ${num(Math.abs(v), v % 1 ? 1 : 0)}`)), h('small', 'mm/s'));
+  return h('div.crank', h('span', label), [[-3, '⇥'], [-1, '→'], [0.3, '←'], [0.8, '⟵'], [2.5, '⇤']].map(([n, s]) => [n * app.lathe.spec.dial.quill, s]).map(([v, s]) => h('button.btn', { type: 'button', title: `${num(v, 1)} mm/s`, ...hold(v) }, `${s} ${num(Math.abs(v), 1)}`)), h('small', 'mm/s'));
 }
 
 // --- top slide ---------------------------------------------------------------

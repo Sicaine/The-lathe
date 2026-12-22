@@ -4,7 +4,9 @@ import { GRADES, tipOffset, tipProfile } from './tools.js';
 import { NT, Workpiece } from './workpiece.js';
 
 const TAU = Math.PI * 2;
-const RATE = { z: 95, x: 22, comp: 14, quill: 26 }; // fastest hand movement, mm/s
+/** How fast hands turn the wheels, in turns per second: fastest, brisk, careful. */
+export const HAND = { z: [2.5, 1.6, 0.08], x: [3.5, 2.5, 0.15], comp: [3.5, 2, 0.15], quill: [3.5, 2.5, 0.15] };
+const HURRY = { z: 60, x: 15, comp: 12, quill: 15 }; // mm/s, most that the time lapse adds when nothing is cut
 
 /**
  * The machine with everything that is mounted on it.
@@ -14,6 +16,7 @@ const RATE = { z: 95, x: 22, comp: 14, quill: 26 }; // fastest hand movement, mm
  * through `on(event)`: see README for the event list.
  */
 export class Lathe extends Emitter {
+  #lapse = false;
   constructor(spec) {
     super();
     this.spec = spec;
@@ -190,6 +193,17 @@ export class Lathe extends Emitter {
     return true;
   }
 
+  /** Slide speed in mm/s when a hand turns the wheel: 0 fastest, 1 brisk, 2 careful. */
+  handSpeed(axis, pace = 1) {
+    const v = HAND[axis][pace] * this.spec.dial[axis];
+    return pace === 2 ? Math.max(v, 0.2) : v; // the wheel of a bench lathe needs more turns
+  }
+  /** Time lapse for long ways by hand while nothing is cut. */
+  #hurry(axis) { const v = this.handSpeed(axis, 0); return clamp(HURRY[axis] / v, 1, this.warp); }
+  /** Keep a wheel turning for `dt` real seconds. */
+  crank(axis, dir, dt, pace = 1) {
+    this.jog(axis, dir * this.handSpeed(axis, pace) * dt * (this.lapsing ? this.warp : pace === 2 ? 1 : this.#hurry(axis)));
+  }
   /** Turn a handwheel by `mm` slide travel. */
   jog(axis, mm) {
     if (this.accident) return;
@@ -226,7 +240,7 @@ export class Lathe extends Emitter {
   dialValue(axis) {
     const per = this.spec.dial[axis];
     const v = (((this.dial[axis] - this.zero[axis]) % per) + per) % per;
-    return axis === 'x' ? v * 2 : v;
+    return axis === 'x' && this.spec.dial.xDia ? v * 2 : v;
   }
 
   // --- work holding --------------------------------------------------------
@@ -313,12 +327,15 @@ export class Lathe extends Emitter {
     this.emit('handTurn', { rad });
   }
 
+  /** The time lapse runs everything faster while the machine cuts or feeds. */
+  get lapsing() { return this.spinning && !!(this.cut.active || this.feedAxis || this.halfNut); }
+
   // --- time ----------------------------------------------------------------
 
   advance(dtReal) {
     const dt = Math.min(dtReal, 0.05);
-    const cutting = this.cut.active || this.feedAxis || this.halfNut;
-    const total = dt * (cutting && this.spinning ? this.warp : 1);
+    this.#lapse = this.lapsing;
+    const total = dt * (this.#lapse ? this.warp : 1);
     const parts = Math.ceil(total / 0.02);
     for (let i = 0; i < parts && !this.accident; i++) this.#step(total / parts);
     if (this.accident) { this.rpm = damp(this.rpm, 0, 4, dt); this.phi += (this.rpm / 60) * TAU * dt; this.cut = this.#idleCut(); }
@@ -352,7 +369,7 @@ export class Lathe extends Emitter {
 
   #axes(dt, dRev) {
     const take = (axis) => {
-      const lim = RATE[axis] * dt, d = clamp(this.pending[axis], -lim, lim);
+      const lim = this.handSpeed(axis, 0) * (this.#lapse ? 1 : this.#hurry(axis)) * dt, d = clamp(this.pending[axis], -lim, lim);
       this.pending[axis] -= d;
       return d;
     };
@@ -364,6 +381,7 @@ export class Lathe extends Emitter {
       if (this.halfNut) dz = this.feedDir * this.gear.pitch * dRev;
       else if (this.feedAxis === 'z') dz = this.feedDir * this.gear.long * (this.spec.fixedNut ? dRev : Math.abs(dRev));
     }
+    this.#feedLimit();
     let car = this.car + dz;
     if (this.stopZ !== null && car < this.stopZ && this.car >= this.stopZ - 1e-6) {
       car = this.stopZ;
@@ -400,6 +418,12 @@ export class Lathe extends Emitter {
       this.tail.move = clamp(q, 0, this.spec.quill) - this.tail.quill;
       this.dial.quill += dq;
     } else this.tail.move = 0;
+  }
+
+  /** Above the speed the maker allows the feed clutch lets go. */
+  #feedLimit() {
+    const max = this.feedAxis && this.spec.feedMax?.[this.feedAxis]; if (!max) return;
+    if (Math.abs(this.rpm) * (this.feedAxis === 'z' ? this.gear.long : this.gear.cross) > max * 1.02) { const axis = this.feedAxis; this.feedAxis = null; this.emit('blocked', { id: 'feedFast', max, axis }); this.emit('control', { id: 'feed', value: null }); }
   }
 
   /** Stiffness of the clamped bar at machine position z in N/mm. */
@@ -468,7 +492,8 @@ export class Lathe extends Emitter {
     }
 
     if (!this.spinning) {
-      if (moved && this.#penetrates(to, prof, inside, radius)) {
+      const back = Math.abs(to[0] - from[0]) < 1e-6 && (inside ? to[1] < from[1] : to[1] > from[1]); // straight out is always free
+      if (moved && !back && this.#penetrates(to, prof, inside, radius)) {
         [this.car, this.cross, this.comp] = saved; this.pending.z = this.pending.x = this.pending.comp = 0;
         this.emit('touch', { what: 'work' });
       }

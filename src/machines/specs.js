@@ -10,6 +10,11 @@
  * rpm(s)      fixed speed, or {min, max} when a potentiometer sets the speed
  * feed(s)     {long, cross} in mm/rev and thread pitch in mm
  *
+ * dial        slide travel in mm for one turn of each handwheel, and `...Div`,
+ *             the value of one line on its scale ring. With `xDia` the ring of
+ *             the cross slide shows the diameter, otherwise the slide travel
+ * feedMax     fastest power feed the maker allows, mm/min
+ *
  * Optional, for machines that differ from a big centre lathe:
  * fixedNut    the lead screw nut cannot be opened: feed and thread share one
  *             coupling, the way back is made by reversing the motor
@@ -49,9 +54,10 @@ export const SPECS = [
     centers: 650, centerHeight: 160, swing: 320, swingCross: 190, bore: 43, power: [2.6, 3.1],
     speedText: '48 – 2 500', speeds: 16, feeds: 24, threads: '0,25 – 8', quill: 85, taper: 'MK3', quillD: 40,
     size: [1770, 900, 1570], mass: 1050, axisHeight: 1060,
-    travel: { z: [58, 690], x: [-22, 135], comp: 90 },
+    travel: { z: [58, 690], x: [-22, 128], comp: 100 },
     chuck: { d: 160, body: 72, jaw: 34, maxRpm: 4000 },
-    dial: { z: 20, zDiv: 0.1, x: 5, xDiv: 0.05, comp: 3, compDiv: 0.05, quill: 5, quillDiv: 0.05 },
+    // Manual Praktikant GS, 3.3.5 to 3.3.8
+    dial: { z: 25, zDiv: 0.1, x: 3, xDiv: 0.02, comp: 3, compDiv: 0.02, quill: 3, quillDiv: 0.02 }, feedMax: { z: 500, x: 200 },
     leadscrew: 6, backlash: 0.14, stiffness: 26000, dro: true, coolantStd: true, accel: 1500,
     selectors: [
       { id: 'g14', group: 'speed', positions: ['1', '2', '3', '4'], value: 2 },
@@ -75,7 +81,10 @@ export const SPECS = [
     size: [760, 410, 230], mass: 20, axisHeight: 1095,
     travel: { z: [44, 385], x: [-10, 46], comp: 45 },
     chuck: { d: 80, body: 42, jaw: 24, maxRpm: 3000 }, grip: 9000, maxWork: 60,
-    dial: { z: 1.5, zDiv: 0.05, x: 1, xDiv: 0.05, comp: 1, compDiv: 0.05, quill: 1.5, quillDiv: 0.05 },
+    // Manual: 1.5 mm per turn along, 2.5 mm on the diameter across. Its lines are
+    // published for the top slide, but not the travel per turn: 1.25 is assumed,
+    // and 1.5 for the quill.
+    dial: { z: 1.5, zDiv: 0.05, x: 1.25, xDiv: 0.05, xDia: true, comp: 1.25, compDiv: 0.05, quill: 1.5, quillDiv: 0.05 },
     leadscrew: 1.5, backlash: 0.1, stiffness: 7000, dro: false, coolantStd: false, accel: 2400, fixedNut: true, oil: true,
     selectors: [
       // Belt: BC runs over the idler pulley, AC straight from the motor.
@@ -92,7 +101,10 @@ export const SPECS = [
     size: [1650, 1060, 1635], mass: 755, axisHeight: 1103,
     travel: { z: [62, 735], x: [-24, 150], comp: 110 },
     chuck: { d: 200, body: 82, jaw: 38, maxRpm: 3500 },
-    dial: { z: 20, zDiv: 0.2, x: 5, xDiv: 0.05, comp: 3, compDiv: 0.05, quill: 5, quillDiv: 0.05 },
+    // Lines per manual p. 18. Travel per turn: top slide read from the ring in the
+    // brochure (2 mm), carriage and cross slide counted there (25 and 3 mm fit
+    // best), quill assumed.
+    dial: { z: 25, zDiv: 0.2, x: 3, xDiv: 0.05, xDia: true, comp: 2, compDiv: 0.025, quill: 5, quillDiv: 0.1 },
     leadscrew: 6, backlash: 0.12, stiffness: 28000, dro: true, coolantStd: false, accel: 1800, pot: true,
     selectors: [
       { id: 'ab', group: 'speed', positions: ['A', 'B'], value: 1 },
@@ -110,7 +122,8 @@ export const SPECS = [
     size: [2400, 1310, 1585], mass: 1750, axisHeight: 1110,
     travel: { z: [64, 1040], x: [-26, 190], comp: 115 },
     chuck: { d: 200, body: 86, jaw: 40, maxRpm: 3500 },
-    dial: { z: 20, zDiv: 0.1, x: 5, xDiv: 0.05, comp: 4, compDiv: 0.05, quill: 5, quillDiv: 0.05 },
+    // Not published. Same handwheels as the Praktikant of the same maker.
+    dial: { z: 25, zDiv: 0.1, x: 3, xDiv: 0.02, comp: 3, compDiv: 0.02, quill: 3, quillDiv: 0.02 },
     leadscrew: 6, backlash: 0.1, stiffness: 42000, dro: true, coolantStd: true, accel: 1100,
     selectors: [
       { id: 'k13', group: 'speed', positions: ['1', '2', '3'], value: 1 },
@@ -135,5 +148,7 @@ export function minStickOut(s, d, len) {
   const jaw = s.chuck.jaw - 2, deep = s.chuck.body + s.chuck.jaw + 150;
   return d < s.bore - 1 ? Math.max(8, len - deep) : Math.max(8, len - jaw);
 }
+/** Slide travel in mm for one line on the scale ring. */
+export const dialStep = (s, axis) => s.dial[`${axis}Div`] * (axis === 'x' && s.dial.xDia ? 0.5 : 1);
 export const fits = (s, stock) => stock.d <= (s.maxWork ?? Infinity);
 export const spec = (id) => SPECS.find((m) => m.id === id);

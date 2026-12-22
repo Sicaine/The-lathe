@@ -151,3 +151,5 @@ function book(tool, mat, finishing) {
   return { vc, feed, ap: finishing ? 0.25 : tool.grade === 'hss' ? 1 : 1.5 };
 }
 export const rpmFor = (vc, d) => (1000 * vc) / (Math.PI * Math.max(d, 0.5));
+/** Recommended feed, kept below the fastest feed speed of the machine. */
+export const feedFor = (rec, spec, n) => Math.min(rec.feed, (spec.feedMax?.z ?? Infinity) / Math.max(1, n));

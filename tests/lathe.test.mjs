@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Lathe } from '../src/sim/lathe.js';
 import { Workpiece } from '../src/sim/workpiece.js';
-import { SPECS, spec } from '../src/machines/specs.js';
+import { SPECS, dialStep, spec } from '../src/machines/specs.js';
 import { makeTool } from '../src/sim/tools.js';
 
 const run = (m, s, dt = 1 / 60) => { for (let t = 0; t < s && !m.accident; t += dt) m.advance(dt); };
@@ -37,6 +37,35 @@ test('speed and feed tables match the manuals', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5].map((belt) => k.rpm({ belt })), [200, 330, 550, 950, 1500, 2400]);
   assert.equal(k.feed({ gears: 0 }).long, 0.07); assert.equal(k.feed({ gears: 0 }).cross, 0);
   assert.equal(SPECS.length, 4);
+});
+
+test('one turn of a handwheel moves the slide as the manuals say', () => {
+  const turn = (id, axis, at) => { const m = new Lathe(spec(id)); m.car = 200; m.cross = 30; m.lash = m.spec.backlash; const a = at(m); m.jog(axis, m.spec.dial[axis]); run(m, 2); return Math.abs(at(m) - a); };
+  const car = (m) => m.car, comp = (m) => m.comp, cross = (m) => m.cross;
+  // Praktikant GS manual 3.3.5 to 3.3.7
+  assert.ok(Math.abs(turn('praktikant-gsd', 'z', car) - 25) < 1e-6);
+  assert.ok(Math.abs(turn('praktikant-gsd', 'x', cross) - 3) < 1e-6);
+  assert.ok(Math.abs(turn('praktikant-gsd', 'comp', comp) - 3) < 1e-6);
+  // Compact 5 manual: 1.5 mm along, 2.5 mm on the diameter
+  assert.ok(Math.abs(turn('compact-5', 'z', car) - 1.5) < 1e-6);
+  assert.ok(Math.abs(turn('compact-5', 'x', cross) - 1.25) < 1e-6);
+  for (const s of SPECS) for (const a of ['z', 'x', 'comp', 'quill']) { const n = s.dial[a] / dialStep(s, a); assert.ok(Math.abs(n - Math.round(n)) < 1e-6, `${s.id} ${a}: ${n} lines`); }
+});
+
+test('hands turn a wheel at a human pace, power feed follows the spindle', () => {
+  for (const s of SPECS) {
+    const m = new Lathe(s); m.car = 300; const a = m.car;
+    for (let i = 0; i < 60; i++) { m.crank('z', -1, 1 / 60); m.advance(1 / 60); }
+    const turns = (a - m.car) / s.dial.z; assert.ok(turns > 1.2 && turns < 2.5, `${s.id}: ${turns} turns in a second`);
+  }
+  const m = new Lathe(spec('praktikant-gsd')); m.main = true; m.sel = { ...m.sel, g14: 3, gwv: 0, motor: 0, cd: 1, eh: 1, km: 2 }; m.car = 400; m.setLever(1); run(m, 3); m.setFeed('z');
+  const a = m.car; run(m, 6); assert.ok(Math.abs(a - m.car - (200 * 0.09245 * 6) / 60) < 0.05, `${a - m.car}`);
+});
+
+test('the feed clutch lets go above 0.5 m/min', () => {
+  const m = new Lathe(spec('praktikant-gsd')); let id = null; m.on('blocked', (e) => { id = e.id; });
+  m.main = true; m.sel = { ...m.sel, g14: 3, gwv: 1, motor: 1, cd: 0, eh: 3, km: 2 }; m.setLever(1); run(m, 3); m.setFeed('z'); run(m, 0.2);
+  assert.equal(id, 'feedFast'); assert.equal(m.feedAxis, null);
 });
 
 test('straight turning reaches the diameter on the readout', () => {

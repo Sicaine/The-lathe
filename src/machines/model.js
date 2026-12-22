@@ -169,7 +169,7 @@ export class MachineModel {
     this.ctrl('chuck', this.spindle, [0, -d, -d], [spec.chuck.body + spec.chuck.jaw, d, d], 'panel');
   }
   scaleFor(axis) {
-    const d = this.spec.dial, per = d[axis] * (axis === 'x' ? 2 : 1), div = Math.round(per / (d[`${axis}Div`]));
+    const d = this.spec.dial, per = d[axis] * (axis === 'x' && d.xDia ? 2 : 1), div = Math.round(per / (d[`${axis}Div`]));
     const major = div === 200 ? 10 : div === 60 ? 5 : 10, step = per / div;
     return this.kit.atlas.scale(div, major, step, { digits: step * major < 1 ? 1 : step * major % 1 ? 1 : 0 });
   }

@@ -272,12 +272,12 @@ export class App extends Emitter {
     for (const [p, v] of this.views) if (!seen.has(p)) { v.free(); this.views.delete(p); }
   }
   #keys(dt) {
-    const k = this.keys; if (!k.size || !this.playing) return; const L = this.lathe, fine = k.has('Shift') ? 0.05 : 1;
-    const go = (axis, dir, v) => L.jog(axis, dir * v * fine * dt);
-    if (k.has('ArrowLeft')) go('z', -1, 55); if (k.has('ArrowRight')) go('z', 1, 55);
-    if (k.has('ArrowUp')) go('x', -1, 11); if (k.has('ArrowDown')) go('x', 1, 11);
-    if (k.has('PageUp')) go('comp', 1, 6); if (k.has('PageDown')) go('comp', -1, 6);
-    if (k.has('+')) go('quill', 1, 10); if (k.has('-')) go('quill', -1, 16);
+    const k = this.keys; if (!k.size || !this.playing) return; const L = this.lathe, pace = k.has('Shift') ? 2 : 1;
+    const go = (axis, dir) => L.crank(axis, dir, dt, pace);
+    if (k.has('ArrowLeft')) go('z', -1); if (k.has('ArrowRight')) go('z', 1);
+    if (k.has('ArrowUp')) go('x', -1); if (k.has('ArrowDown')) go('x', 1);
+    if (k.has('PageUp')) go('comp', 1); if (k.has('PageDown')) go('comp', -1);
+    if (k.has('+')) go('quill', 1); if (k.has('-')) go('quill', -1);
     const w = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0), f = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0); if (w || f) this.cam.walk(w, f, dt);
   }
 
