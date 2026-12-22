@@ -3,7 +3,7 @@ import { t } from '../i18n/index.js';
 import { pick, toScreen } from '../world/picker.js';
 import { M4 } from '../core/math.js';
 
-const TAU = Math.PI * 2, SHEET = { chuck: 'chuck', toolpost: 'tools', compAngle: 'swivel', tailTool: 'tail', rack: 'rack', bar: 'rack', cabinet: 'tools', bench: 'measure', bin: 'bin' };
+const TAU = Math.PI * 2, SHEET = { cover: 'drive', chuck: 'chuck', toolpost: 'tools', compAngle: 'swivel', tailTool: 'tail', rack: 'rack', bar: 'rack', cabinet: 'tools', bench: 'measure', bin: 'bin' };
 
 /** Mouse, touch and keyboard on the 3D view. */
 export function bindInput(app, ui, cv) {
@@ -24,6 +24,7 @@ export function bindInput(app, ui, cv) {
       case 'halfNut': m.setHalfNut(!m.halfNut); return true;
       case 'coolant': m.setCoolant(!m.coolant); return true;
       case 'guard': m.setGuard(!m.guard); return true;
+      case 'cover': if (ui.name !== 'drive') return false; m.setCover(!m.drive.open); return true;
       case 'tailLock': m.lockTail(!m.tail.locked); return true;
       default: return false;
     }
