@@ -4,7 +4,8 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { spec } from '../src/machines/specs.js';
+import { rowFeed, spec } from '../src/machines/specs.js';
+import { levers, ratio, rowPitch } from '../src/sim/drive.js';
 import { Lathe } from '../src/sim/lathe.js';
 import { makeTool, recommend, rpmFor } from '../src/sim/tools.js';
 import { Workpiece } from '../src/sim/workpiece.js';
@@ -37,10 +38,13 @@ class Rig {
     walk(0, { ...L.sel }); L.sel = best.sel; L.pot = best.pot; L.setLever(1); this.run(3); return this;
   }
   gear(key, want) {
-    const L = this.L, f = L.spec.selectors.filter((s) => s.group === 'feed'), max = key === 'pitch' ? Infinity : (L.spec.feedMax?.[key === 'long' ? 'z' : 'x'] ?? Infinity) / Math.abs(L.setRpm); let best = null;
-    const walk = (i, sel) => { if (i === f.length) { const v = L.spec.feed(sel)[key], e = Math.abs(Math.log(v / want)) + (v > max ? 99 : 0); if (!best || e < best.e) best = { e, sel }; return; } f[i].positions.forEach((_, v) => walk(i + 1, { ...sel, [f[i].id]: v })); };
+    const L = this.L;
+    const f = L.spec.selectors.filter((s) => s.group === 'feed'), turns = L.drive?.t ? ratio(L.drive.t) : undefined, max = key === 'pitch' ? Infinity : (L.spec.feedMax?.[key === 'long' ? 'z' : 'x'] ?? Infinity) / Math.abs(L.setRpm); let best = null;
+    const walk = (i, sel) => { if (i === f.length) { const v = L.spec.feed(sel, turns)[key], e = Math.abs(Math.log(v / want)) + (v > max ? 99 : 0); if (!best || e < best.e) best = { e, sel }; return; } f[i].positions.forEach((_, v) => walk(i + 1, { ...sel, [f[i].id]: v })); };
     walk(0, { ...L.sel }); L.sel = best.sel; return this;
   }
+  /** Change gears for a pitch from the chart on the cover. */
+  wheels(p) { const L = this.L, row = L.spec.drive.rows.find((r) => Math.abs(rowPitch(r) / p - 1) < 1e-4); this.stop(); L.fitDrive({ train: row.t }); Object.assign(L.sel, levers(L.spec, row.code)); assert.ok(Math.abs(L.gear.pitch - rowFeed(L.spec, row).pitch) < 1e-9); return this; }
   tool(type, opt = {}, d = this.p.stock.d, fin = false) { this.stop(); this.L.car = Math.max(this.L.car, this.end + (type === 'bore' || type === 'threadInt' ? 125 : 100)); this.L.cross = Math.min(80, this.L.spec.travel.x[1]); const t = makeTool(type, { height: 0, ...opt }); this.L.setTool(t); this.t = t; const r = recommend(t, this.part.mat, fin, this.L.spec); return this.speed(rpmFor(r.vc, d)); }
   go(axis, v) { const L = this.L; for (let i = 0; i < 300; i++) { const [z, x] = L.tip(), d = axis === 'z' ? this.end - v - z : v / 2 - x; if (Math.abs(d) < 0.003) return this; L.jog(axis, d); let g = 0; do L.advance(1 / 60); while (Math.abs(L.pending[axis]) > 1e-6 && g++ < 900); } throw new Error(`cannot reach ${axis}${v} (${this.where()})`); }
   /** Slow hand feed, mm/s. */
@@ -86,12 +90,14 @@ class Rig {
     this.go('x', d - 0.2).along(5, 0.08).go('z', -2); const e = this.part.extent()[1], off = this.part.inner(e - 2.5).d - (d - 0.2);
     for (let i = 0; i < 2; i++) this.go('x', d - off).along(z, 0.08).slow('x', d - 1, 2).go('z', -2); return this; }
   thread(z0, z1, d, p, inside) {
-    this.gear('pitch', p); const L = this.L, passes = this.small ? 22 : 11, h = 0.62 * p, s = inside ? 1 : -1, safe = d - s * (inside ? 2 * h + 1.5 : 6), start = inside ? d - 2 * h : d; this.stop(); this.speed(125);
-    for (let i = 1; i <= passes; i++) { this.go('x', safe).go('z', z0 - 4); const depth = Math.min(1, Math.sqrt(i / (passes - 2))) * h; this.go('x', start + s * 2 * depth); if (this.small) { this.reverseThread(z0, z1, safe); continue; } L.warp = 10; L.feedDir = -1; L.setHalfNut(true); for (let k = 0; k < 40000 && this.end - L.tip()[0] < z1; k++) { L.warp = this.end - L.tip()[0] > z1 - 2 ? 1 : 10; L.advance(1 / 60); } L.warp = 1; L.setHalfNut(false); this.go('x', safe); } return this.go('z', -4); }
-  /** Coupling stays in, the motor brings the tool back. */
+    if (this.small || p % 0.25) this.wheels(p); else this.gear('pitch', p); const back = this.small || p % 0.25 > 0; const L = this.L, passes = this.small ? 22 : 11, h = 0.62 * p, s = inside ? 1 : -1, safe = d - s * (inside ? 2 * h + 1.5 : 6), start = inside ? d - 2 * h : d; this.stop(); this.speed(125);
+    for (let i = 1; i <= passes; i++) { this.go('x', safe); if (!L.halfNut && !L.feedAxis) this.go('z', z0 - 4); const depth = Math.min(1, Math.sqrt(i / (passes - 2))) * h; this.go('x', start + s * 2 * depth); if (back) { this.reverseThread(z0, z1, safe); if (i === passes) { L.setHalfNut(false); L.setFeed(null); } continue; } L.warp = 10; L.feedDir = -1; L.setHalfNut(true); for (let k = 0; k < 40000 && this.end - L.tip()[0] < z1; k++) { L.warp = this.end - L.tip()[0] > z1 - 2 ? 1 : 10; L.advance(1 / 60); } L.warp = 1; L.setHalfNut(false); this.go('x', safe); }
+    if (this.small) { this.stop(); L.fitDrive({ train: null }); L.setLever(1); this.run(1); } // back to the feed gears
+    return this.go('z', -4); }
+  /** Coupling or half nut stays in, the motor brings the tool back. */
   reverseThread(z0, z1, safe) {
-    const L = this.L; L.setFeed('z'); L.warp = 4; for (let k = 0; k < 40000 && this.end - L.tip()[0] < z1 - 0.6; k++) { L.warp = this.end - L.tip()[0] > z1 - 3 ? 1 : 6; L.advance(1 / 60); } L.warp = 1; this.stop(); this.go('x', safe);
-    L.setLever(-1); for (let k = 0; k < 40000 && this.end - L.tip()[0] > z0 - 4; k++) L.advance(1 / 30); this.stop(); L.setFeed(null); L.setLever(1); this.run(1);
+    const L = this.L; L.feedDir = -1; if (!L.halfNut && !L.feedAxis) L.setHalfNut(true); L.warp = 4; for (let k = 0; k < 40000 && this.end - L.tip()[0] < z1 - 0.6; k++) { L.warp = this.end - L.tip()[0] > z1 - 3 ? 1 : 6; L.advance(1 / 60); } L.warp = 1; this.stop(); this.go('x', safe);
+    L.setLever(-1); for (let k = 0; k < 40000 && this.end - L.tip()[0] > z0 - 4; k++) L.advance(1 / 30); this.stop(); L.setLever(1); this.run(1);
   }
   part_(L0) { this.tool('part', { width: 3 }, this.p.stock.d); this.go('x', this.out(this.p.stock.d * 1.45 + 3)).go('z', L0 + 3); const L = this.L; L.coolant = true; for (let i = 0; i < 60000 && !this.piece; i++) { L.jog('x', -0.04 * (L.rpm / 60) / 60); L.advance(1 / 60); } if (!this.piece) throw new Error('not parted'); this.part = this.piece; return this; }
   check() { const r = inspect(this.part, this.p); assert.ok(r.ok, r.results.filter((q) => !q.ok).map((q) => `${q.f.t} ${JSON.stringify(q.f)} got ${q.value} ${q.extra ?? ''}`).join('\n')); }
@@ -100,6 +106,7 @@ const SMALL = () => Rig.machine === 'compact-5'; // small motor, short quill
 const R = (id, cut) => new Rig(id, undefined, cut);
 
 export const JOBS = {
+  e21: () => R('e21').mount(60).tool('rough').face().od(19, 25, { from: 25 }).tool('groove', { width: 3 }, 20).plunge(25, 16.6, 28).tool('chamfer', {}, 20).chamfer(0, 19, 1.5).tool('thread', {}, 20).thread(0, 23.5, 19, 25.4 / 16),
   e01: () => R('e01').mount(40).tool('hssRight').face(),
   e02: () => R('e02').mount(55).tool('rough').face().od(25, 40),
   e03: () => R('e03').mount(65).tool('rough').face().od(22, 50, { from: 25 }).od(16, 25, { from: 22 }).tool('chamfer', {}, 16).chamfer(0, 16, 1),
