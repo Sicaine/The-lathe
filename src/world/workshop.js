@@ -42,7 +42,7 @@ export class Workshop {
       b.mat(mat(0xb9bdc0, 0.35, 0.8)); b.push(T(0, h - 340, z0 + 420)); b.cyl(x0, x1, 130, 28, 1); for (let q = x0 + 400; q < x1; q += 900) b.cyl(q, q + 18, 137, 28, 2); b.pop();
       for (const z of [-900, 700]) for (const q of [-2200, 300, 2800]) { b.mat(MAT.white).boxAt(q - 800, h - 330, z - 85, 1600, 60, 170, 8); b.mat({ ...mat(0xffffff, 0.5), pat: PAT.emissive, aux: 38 }).boxAt(q - 780, h - 334, z - 68, 1560, 6, 136, 1); b.mat(MAT.dark); for (const e of [-600, 600]) b.at(q + e, h - 270, z, () => b.cylY(0, 270, 3, 8, 0)); }
       // conduit to the machine
-      b.mat(MAT.satin).rod([[-620, h, z0 + 30], [-620, 300, z0 + 30]], 14, 12); b.mat(LOCKER).boxAt(-760, 1250, z0, 280, 380, 130, 8); b.mat(MAT.red).at(-620, 1440, z0 + 130, () => b.cylZ(0, 26, 34, 28, 4));
+      b.mat(MAT.satin).rod([[-620, h, z0 + 30], [-620, 10, z0 + 30]], 14, 12); b.mat(LOCKER).boxAt(-760, 1250, z0, 280, 380, 130, 8); b.mat(MAT.red).at(-620, 1440, z0 + 130, () => b.cylZ(0, 26, 34, 28, 4));
       // yellow floor marking around the machine
       b.mat(mat(0xe2b714, 0.6)); const m = [-1000, 1900, -720, 1250]; b.boxAt(m[0], -0.5, m[3], m[1] - m[0], 1.4, 70, 0.1); b.boxAt(m[0], -0.5, m[2], 70, 1.4, m[3] - m[2], 0.1); b.boxAt(m[1] - 70, -0.5, m[2], 70, 1.4, m[3] - m[2], 0.1);
     });

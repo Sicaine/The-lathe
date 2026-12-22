@@ -31,7 +31,7 @@ export class MachineModel {
   /** Selector as a rotary knob on a front panel. */
   addKnob(id, x, y, z, positions, opt = {}) {
     const span = opt.span ?? 300, n = P.knob(this.kit, positions, opt.r ?? 21, opt);
-    const hold = new Node(id).set(T(x, y, z)); hold.add(n); this.root.add(hold);
+    const hold = new Node(id).set(T(x, y, z), M4.scale(opt.scale ?? 1)); hold.add(n); this.root.add(hold);
     const R = (opt.r ?? 21) * 1.2; hold.add(this.kit.node('mark', (b) => { b.mat(MAT.red).prism([[-3.4, R + 8], [3.4, R + 8], [0, R + 2]], 0, 1.2); }));
     this.knobs[id] = { n, step: (span / positions.length) * (Math.PI / 180) };
     const r = (opt.r ?? 21) * 1.25;
@@ -49,25 +49,26 @@ export class MachineModel {
       if (opt.mushroom) { b.mat(mat(0xe5b80b, 0.4)).cylZ(0, 5, r * 1.35, 32, 1); b.mat(MAT.dark).cylZ(5, 14, r * 0.55, 20, 0.5); b.mat(color).cylZ(14, 28, r, 32, 5); }
       else { b.mat(MAT.satin).cylZ(0, 5, r * 1.25, 28, 1); b.mat(color).cylZ(4, 9, r, 24, 1.4); }
     });
-    const hold = new Node(id).set(T(x, y, z)); hold.add(n); parent.add(hold); this.levers[id] = { n, push: opt.mushroom ? 7 : 3 };
+    const hold = new Node(id).set(T(x, y, z), M4.scale(opt.scale ?? 1)); hold.add(n); parent.add(hold); this.levers[id] = { n, push: opt.mushroom ? 7 : 3 };
     this.ctrl(id, hold, [-r * 1.4, -r * 1.4, 0], [r * 1.4, r * 1.4, 30], 'button');
     return n;
   }
 
   #common() {
-    const { kit, spec, style: s } = this, ch = spec.centerHeight, W = s.bedWidth, k = ch / 160;
+    // Small machines draw the shared parts at full size and shrink them by `g`.
+    const { kit, spec, style: s } = this, g = this.g = s.scale ?? 1, S = this.S = M4.scale(g), ch = spec.centerHeight / g, W = s.bedWidth, k = ch / 160;
     // --- spindle
     this.spindle = new Node('spindle');
     this.root.add(this.spindle);
     this.chucks = {};
-    this.key = P.chuckKey(kit); this.key.visible = false;
+    this.key = P.chuckKey(kit); this.keySize = M4.scale(Math.min(1, spec.chuck.d / 160)); this.key.visible = false;
     this.spindle.add(this.key);
     this.setChuck('3jaw');
     this.workHold = new Node('work'); this.spindle.add(this.workHold);
 
     // --- bed
     this.bedNode = kit.node('bed', (b) => P.bed(b, { x0: s.bedX0 ?? -20, x1: s.bedX1, top: -ch, w: W, h: s.bedH, color: s.bedColor }));
-    this.root.add(this.bedNode);
+    this.bedNode.set(S); this.root.add(this.bedNode);
     const f = W / 2;
 
     // --- carriage. Its local x origin is the reference tip position (car).
@@ -78,10 +79,11 @@ export class MachineModel {
       for (const z of [f - 24, -f + 12]) b.boxAt(-46, -ch + 4, z - 26, 252, 30 * k, 58, 5);
       b.mat(MAT.steel).boxAt(24, sadTop - 0.5, -f - 22, 112, 6, W + 34, 1);
       b.mat(MAT.black); for (const x of [-49, 205]) for (const z of [f - 17, -f + 17]) b.boxAt(x, -ch - 2, z - 15, 5, 26, 30, 2);
-      // apron
-      b.mat(s.apronMat); const a = s.apron;
-      b.boxAt(a.x0, -ch - a.h, f + 4, a.x1 - a.x0, a.h + 6, a.d, 6);
-      for (const [x, y] of [[a.x0 + 12, -ch - 10], [a.x1 - 12, -ch - 10], [a.x0 + 12, -ch - a.h + 14], [a.x1 - 12, -ch - a.h + 14]]) P.screw(b, x, y, f + 4 + a.d, 4.5);
+      const a = s.apron;
+      if (a) {
+        b.mat(s.apronMat).boxAt(a.x0, -ch - a.h, f + 4, a.x1 - a.x0, a.h + 6, a.d, 6);
+        for (const [x, y] of [[a.x0 + 12, -ch - 10], [a.x1 - 12, -ch - 10], [a.x0 + 12, -ch - a.h + 14], [a.x1 - 12, -ch - a.h + 14]]) P.screw(b, x, y, f + 4 + a.d, 4.5);
+      }
       // cross slide screw bearing
       b.mat(MAT.satin).at(80, sadTop + 4, f + 4, () => b.cylZ(-6, 26, 21, 36, 2));
       s.apronExtra?.(b, kit, { f, ch, a });
@@ -125,11 +127,13 @@ export class MachineModel {
     this.ctrl('x', ch2, [-54, -54, -16], [54, 54, 90], 'wheel', { axis: 'x' });
     const a = s.apron, zw = s.carWheelR ?? 78;
     const zwheel = P.handwheel(kit, zw, { scale: this.scaleFor('z'), ringR: 40, rim: s.bigWheelRim ?? s.wheelRim, solid: s.solidWheels, spokes: s.spokes ?? 3 });
-    const zh = new Node('zHandle').set(T(a.x0 + (s.carWheelX ?? 34), -ch - (s.carWheelY ?? 78), f + 4 + a.d + 16)); zh.add(zwheel); this.carriage.add(zh); this.wheels.z = zwheel;
+    const zh = new Node('zHandle');
+    if (a) { zh.set(T(a.x0 + (s.carWheelX ?? 34), -ch - (s.carWheelY ?? 78), f + 4 + a.d + 16)); this.carriage.add(zh); } else { zh.set(T(...s.screwWheel), rotY(HALF), S); this.root.add(zh); } // on the end of the lead screw
+    zh.add(zwheel); this.wheels.z = zwheel;
     this.ctrl('z', zh, [-zw - 6, -zw - 6, -16], [zw + 6, zw + 6, 90], 'wheel', { axis: 'z' });
 
     // --- tailstock
-    this.tail = P.tailstock(kit, { ch, w: W, quillD: spec.quillD, color: s.tailColor, style: s.tailStyle });
+    this.tail = P.tailstock(kit, { ch, w: W, quillD: spec.quillD / g, color: s.tailColor, style: s.tailStyle });
     this.root.add(this.tail);
     this.tailHold = new Node('tailTool'); this.tail.quill.add(this.tailHold);
     const tw = P.handwheel(kit, s.tailWheelR ?? 70, { scale: this.scaleFor('quill'), ringR: 30, rim: s.bigWheelRim ?? s.wheelRim, solid: s.solidWheels, spokes: s.spokes ?? 3 });
@@ -153,6 +157,7 @@ export class MachineModel {
     this.carriage.add(this.coolant);
     this.jet = kit.node('jet', (b) => { b.mat(mat(0xe6f0ee, 0.04, 0)).rod([[12, 50, -8], [6, 34, -4], [2, 18, -1], [0, 4, 0]], 2.6, 10, 3.6); });
     this.jet.alpha = 0.35; this.jet.visible = false; this.jet.shadow = false; this.carriage.add(this.jet);
+    if (spec.oil) this.coolant.visible = false;
 
     // --- chuck guard
     this.guard = new Node('guard'); this.root.add(this.guard);
@@ -179,32 +184,32 @@ export class MachineModel {
     const key = tool ? [tool.id, tool.type, tool.grade, tool.nose, tool.width, tool.bar, tool.broken].join() : '';
     if (key === this.toolId) return; this.toolId = key;
     if (this.toolNode) { this.toolHold.remove(this.toolNode); this.kit.r.freeMesh(this.toolNode.mesh); this.toolNode = null; }
-    if (tool) { this.toolNode = P.toolModel(this.kit, tool, GRADES[tool.grade]); this.toolHold.add(this.toolNode); }
+    if (tool) { this.toolNode = P.toolModel(this.kit, tool, GRADES[tool.grade], this.g); this.toolHold.add(this.toolNode); }
   }
   setTailTool(tool) {
     const key = tool ? [tool.type, tool.d, tool.grade, tool.broken].join() : '';
     if (key === this.tailId) return; this.tailId = key;
     if (this.tailNode) { this.tailHold.remove(this.tailNode); this.kit.r.freeMesh(this.tailNode.mesh); this.tailNode = null; }
-    if (tool) { this.tailNode = P.tailToolModel(this.kit, tool); this.tailNode.set(T(-tool.reach, 0, 0)); this.tailHold.add(this.tailNode); }
+    if (tool) { this.tailNode = P.tailToolModel(this.kit, tool, this.g); this.tailNode.set(T(-tool.reach / this.g, 0, 0), M4.scale(1 / this.g)); this.tailHold.add(this.tailNode); }
   }
 
   /** Copy the simulation state into transforms. */
   sync(m, dt, tipOffset) {
-    const ch = this.spec.centerHeight, k = Math.min(1, dt * 12), fast = Math.abs(m.rpm) > 190;
+    const { g, S } = this, ch = this.spec.centerHeight / g, k = Math.min(1, dt * 12), fast = Math.abs(m.rpm) > 190;
     this.spindle.set(rotX(m.phi % TAU));
     this.setChuck(m.chuck);
     const jr = m.wp ? m.wp.clampR : 6; this.jr = (this.jr ?? jr) + (jr - (this.jr ?? jr)) * k; this.chuck.setJaws(this.jr);
     for (const j of this.chuck.jaws) j.visible = !fast;
-    this.chuck.blur.visible = fast; if (fast) { this.chuck.blur.alpha = 0.5; this.chuck.blur.set(M4.scale(1, (this.jr + 40) / 40, (this.jr + 40) / 40)); }
-    this.key.visible = m.chuckKey; this.key.set(rotX(this.chuck.type === '4jaw' ? 0 : Math.PI / 3), T(this.spec.chuck.body * 0.4, this.spec.chuck.d / 2, 0));
-    this.carriage.set(T(m.car, 0, 0)); this.cross.set(T(0, 0, m.cross));
+    this.chuck.blur.visible = fast; if (fast) { this.chuck.blur.alpha = 0.5; this.chuck.blur.set(M4.scale(1, (this.jr + this.chuck.jawH) / this.chuck.jawH, (this.jr + this.chuck.jawH) / this.chuck.jawH)); }
+    this.key.visible = m.chuckKey; this.key.set(rotX(this.chuck.type === '4jaw' ? 0 : Math.PI / 3), T(this.spec.chuck.body * 0.4, this.spec.chuck.d / 2, 0), this.keySize);
+    this.carriage.set(T(m.car, 0, 0), S); this.cross.set(T(0, 0, m.cross / g));
     const a = (m.compAngle * Math.PI) / 180;
-    this.swivel.set(T(75 - m.comp * Math.cos(a), 0, 75 + m.comp * Math.sin(a)));
-    this.compBase.set(rotY(a), T(m.comp, 0, 0));
+    this.swivel.set(T(75 - (m.comp / g) * Math.cos(a), 0, 75 + (m.comp / g) * Math.sin(a)));
+    this.compBase.set(rotY(a), T(m.comp / g, 0, 0));
     this.comp.set(rotY(a));
     this.setTool(m.tool); this.setTailTool(m.tail.tool);
-    const [oz, ox] = tipOffset; this.toolHold.set(T(-75 + oz, m.tool?.height ?? 0, -75 + ox));
-    this.tail.set(T(m.tail.z, 0, 0)); this.tail.quill.set(T(-m.tail.quill, 0, 0));
+    const [oz, ox] = tipOffset; this.toolHold.set(T(-75 + oz / g, (m.tool?.height ?? 0) / g, -75 + ox / g));
+    this.tail.set(T(m.tail.z, 0, 0), S); this.tail.quill.set(T(-m.tail.quill / g, 0, 0));
     const ang = (ax) => (m.dial[ax] / this.spec.dial[ax]) * TAU;
     this.wheels.z.set(rotZ(-ang('z'))); this.wheels.x.set(rotZ(-ang('x'))); this.wheels.comp.set(rotZ(-ang('comp'))); this.wheels.quill.set(rotZ(-ang('quill')));
     if (m.tail.tool && m.tail.drilling === undefined) m.tail.drilling = false;
@@ -220,11 +225,11 @@ export class MachineModel {
     }
     this.tail.lock.set(T(132, -ch + 52, this.style.bedWidth / 2 - 16), rotZ(m.tail.locked ? -1.1 : 0.5));
     this.steady.visible = !!m.steady;
-    if (m.steady) { this.steady.set(T(m.steady.z, 0, 0)); const r = m.wp ? m.wp.part.outer(m.steady.z - m.wp.z0).d / 2 : 12; for (const f of this.fingers) f.h.set(rotX(f.h.an), T(0, r, 0)); }
+    if (m.steady) { this.steady.set(T(m.steady.z, 0, 0), S); const r = m.wp ? m.wp.part.outer(m.steady.z - m.wp.z0).d / 2 : 12; for (const f of this.fingers) f.h.set(rotX(f.h.an), T(0, r / g, 0)); }
     this.stop.visible = m.stopZ !== null; if (m.stopZ !== null) this.stop.set(T(m.stopZ - 47, 0, 0));
     this.ind.visible = !!m.indicator;
-    if (m.indicator) { const r = m.indicatorReading(); if (r !== null) this.ind.set(T(m.indicator.z, r, 0)); this.ind.needle.set(T(0, 76, 9.8), rotZ(-((r ?? 0) - (m.indicator.zero ?? 0)) * TAU)); }
-    this.jet.visible = m.coolant;
+    if (m.indicator) { const r = m.indicatorReading(); if (r !== null) this.ind.set(T(m.indicator.z, r, 0), S); this.ind.needle.set(T(0, 76, 9.8), rotZ(-((r ?? 0) - (m.indicator.zero ?? 0)) * TAU)); }
+    this.jet.visible = m.coolant && !this.spec.oil;
   }
   #turn(o, target, k) { o.a = (o.a ?? target) + (target - (o.a ?? target)) * k; o.n.set(rotZ(o.a)); }
 

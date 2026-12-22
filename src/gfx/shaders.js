@@ -144,7 +144,7 @@ out vec4 o;
 void main(){
   if (uAlpha < 0. && hash(gl_FragCoord.xy) > -uAlpha) discard;
   vec3 n = normalize(vN), base = vCol.rgb, on = normalize(vON);
-  float rough = max(vMat.x,.045), metal = vMat.y; int pat = int(vMat.z+.5);
+  float rough = max(vMat.x,.045), metal = vMat.y; int pat = int(vMat.z+.5); float wz = fwidth(vO.z);
   vec3 t = vec3(1,0,0); float aniso=0., occl=1.; vec3 emit=vec3(0.);
   float dist = length(uEye.xyz-vW), near = clamp(1.-dist/2600.,0.,1.);
   vec2 p = triUV(vO,on);
@@ -172,7 +172,7 @@ void main(){
   } else if (pat==6) { vec4 d=texture(uAtlas,vUV); if (vMat.w>.5 && d.a<.5) discard; base=mix(base,pow(min(d.rgb/max(d.a,.001),vec3(1.)),vec3(2.2)),d.a); metal*=1.-d.a; rough=mix(rough,.45,d.a); }
   else if (pat==7) { // oiled beech
     float g=fbm(vec2(vO.x*.006,(vO.z+vO.y)*.09)), f=noise(vec2(vO.x*.02,(vO.z+vO.y)*1.4)); base*=.72+.38*g+.12*f; rough=.42+.2*g;
-    float s=smoothstep(.6,.2,abs(fract(vO.z/62.)-.5)*62.-30.2); base*=mix(.6,1.,clamp(s,0.,1.));
+    float s=smoothstep(.2,.6+wz,31.-abs(fract(vO.z/62.)-.5)*62.); base*=1.-.4*(1.-s)*min(1.,.8/(wz+.01)); // plank joints fade out before they flicker
   } else if (pat==8) { float g=fbm(p*.004); base*=.95+.08*g; n=normalize(n+(vec3(noise(p*.09),noise(p*.09+5.),noise(p*.09+11.))-.5)*.03); }
   else if (pat==9) { emit=base*(vMat.w*.12); }
   else if (pat==10) { vec3 s=pow(texture(uScreen,vUV).rgb,vec3(2.2)); emit=s*1.15; base=vec3(.02); rough=.12; }
