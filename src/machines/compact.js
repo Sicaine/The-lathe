@@ -1,4 +1,5 @@
 import { MAT, PAT, mat } from '../gfx/builder.js';
+import { DriveView } from './drive.js';
 import { MachineModel, P, T, rotX, rotY, cylShieldGlass } from './model.js';
 
 const GREEN = mat(0xaab7ab, 0.42, 0, PAT.paint), DEEP = mat(0x3c4a45, 0.5, 0, PAT.paint), GREY = mat(0x5a5f61, 0.5, 0, PAT.paint);
@@ -35,12 +36,17 @@ export function compact5(kit, spec) {
     b.mat(DEEP).boxAt(-98, -46, F - 1, 84, 52, 3, 2);
     b.at(-56, -20, F + 2.4, () => kit.text(b, 'COMPACT 5', 11, { px: 60, weight: 700, color: '#f4f5f1' }, DEEP)); b.at(-79, -4, F + 2.4, () => kit.text(b, 'emco', 9, { px: 60, weight: 800, color: '#f4f5f1' }, DEEP));
   }));
-  const cover = kit.node('belt', (b) => {
-    b.mat(GREEN).prismX([[-168, -ch - 40], [F - 4, -ch - 40], [F, -ch - 32], [F, 34], [30, 66], [-150, 66], [-168, 48]], -178, -114, 7);
-    b.mat(MAT.dark); for (const [y, z] of [[48, 14], [-ch - 26, 40]]) b.at(-179, y, z, () => b.cyl(-1.5, 1, 5, 16, 0.4));
-    b.at(-146, -6, F + 0.6, () => b.label(chart, 52, 34, mat(0xe9ebe7, 0.4)));
+  // Motor pulley (A), idler (B) and spindle pulley (C). The radii are worked out
+  // from the speeds, the belt from motor to idler always stays on.
+  const A = { u: -112, v: -28, r: [20, 25.7, 29, 12], w: [21, 30, 39, 49] }, B = { u: -58, v: 38, r: [12, 15.8, 18.7, 33.6], w: [21, 30, 39, 49] }, C = { u: 0, v: 0, r: [30, 24, 17], w: [21, 30, 39] };
+  const at = (p, i) => [p.u, p.v, p.r[i] - 2], motor = (s) => (s.belt < 3 ? (C.r[s.belt] / B.r[s.belt]) * (B.r[3] / A.r[3]) : C.r[s.belt - 3] / A.r[s.belt - 3]);
+  A.turn = motor; B.turn = (s) => (motor(s) * A.r[3]) / B.r[3]; C.turn = () => 1;
+  m.drive = new DriveView(m, {
+    x: -113, depth: 65, color: GREEN, poly: [[-160, -ch - 62], [86, -ch - 62], [86, -34], [F, -20], [F, 34], [30, 80], [-140, 80], [-160, 60]],
+    pulleys: [A, B, C],
+    face(b) { b.at(F + 0.5, 7, 33, () => { b.push(rotY(Math.PI / 2)).label(chart, 52, 34, mat(0xe9ebe7, 0.4)); b.pop(); }); },
+    belts(sel, tight) { const i = sel.belt % 3, w = C.w[i]; return [`${sel.belt}${tight}`, [[[at(A, 3), at(B, 3)], 46.5, 51.5, 2.5], [[at(sel.belt < 3 ? B : A, i), tight ? at(C, i) : [C.u, C.v - 3, C.r[i] + 1]], w - 2.5, w + 2.5, 2.5]]]; },
   });
-  R.add(cover); m.ctrl('belt', cover, [-178, -28, -168], [-114, 68, F + 4], 'selector'); m.ctrl('gears', cover, [-178, -ch - 40, -168], [-114, -30, F + 4], 'selector');
   R.add(kit.node('motor', (b) => { // behind the headstock, on its own plate
     b.push(T(0, -28, -112)); b.mat(GREY).cyl(-104, 34, 44, 44, 4); b.mat(MAT.dark).cyl(34, 42, 40, 40, 3);
     for (let i = 0; i < 16; i++) { b.push(rotX((i / 16) * Math.PI * 2)).boxAt(-84, 42, -1.3, 100, 5, 2.6, 0.5).pop(); } b.pop();

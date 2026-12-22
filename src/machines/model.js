@@ -230,6 +230,7 @@ export class MachineModel {
     this.ind.visible = !!m.indicator;
     if (m.indicator) { const r = m.indicatorReading(); if (r !== null) this.ind.set(T(m.indicator.z, r, 0), S); this.ind.needle.set(T(0, 76, 9.8), rotZ(-((r ?? 0) - (m.indicator.zero ?? 0)) * TAU)); }
     this.jet.visible = m.coolant && !this.spec.oil;
+    this.drive?.sync(m, dt);
   }
   #turn(o, target, k) { o.a = (o.a ?? target) + (target - (o.a ?? target)) * k; o.n.set(rotZ(o.a)); }
 

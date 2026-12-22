@@ -24,6 +24,7 @@ const SMALL = {
   machine: (H) => [[330, H + 400, 1080], [130, H - 60, 0]],
   work: (H, end) => [[end + 78, H + 185, 175], [Math.max(76, end - 14), H - 4, 5]],
   head: (H) => [[-150, H + 90, 520], [-90, H - 20, 40]],
+  drive: (H) => [[-690, H + 85, 90], [-140, H + 6, -70]],
   tail: (H, end, L) => [[(end + L.tail.z) / 2 + 170, H + 200, 540], [(end + L.tail.z) / 2 + 55, H - 15, 0]],
 };
 
@@ -92,7 +93,7 @@ export class App extends Emitter {
   #event(type, d = {}) {
     const s = this.sound, L = this.lathe; this.wake(1.2);
     switch (type) {
-      case 'control': ['lever', 'halfNut', 'guard', 'tailLock'].includes(d.id) ? s.clack() : s.click(); break;
+      case 'control': ['lever', 'halfNut', 'guard', 'tailLock', 'cover', 'quadrant', 'tension', 'wheel'].includes(d.id) ? s.clack() : s.click(); break;
       case 'hammer': s.tap(d.strength); this.model.ham.hit = 1; break;
       case 'clamp': case 'load': case 'tool': case 'tailTool': case 'supported': s.clack(); break;
       case 'grind': s.grind(); break;
@@ -195,6 +196,7 @@ export class App extends Emitter {
       machine: [[620, H + 760, 2350], [300, H - 110, 0]],
       work: [[end + 125, H + 300, 275], [Math.max(120, end - 20), H - 4, 8]],
       head: [[-150, H + 130, 1500], [-150, H - 90, 100]],
+      drive: [[-1500, H + 130, 380], [-380, H - 100, 0]],
       apron: [[330, H + 200, 1150], [270, H - 120, 180]],
       tail: [[(w ? end + L.tail.z : L.tail.z * 2) / 2 + 260, H + 330, 900], [(w ? end + L.tail.z + 60 : L.tail.z * 2) / 2, H - 20, 0]],
       above: [[end - 10, H + 760, 90], [end - 10, H, 10]],
@@ -289,7 +291,7 @@ export class App extends Emitter {
     return store.save('state', {
       machine: L.spec.id, items: this.items.map((p) => p.serialize()), hand: this.hand?.id, ordered: this.ordered,
       wp: w && !L.accident ? { ...w, part: w.part.serialize(), setup: w.part.setup, chuck: L.chuck } : null,
-      tools: this.tools.map(({ _profile, ...q }) => q), tool: L.tool?.id, sel: L.sel, pot: L.pot, compAngle: L.compAngle,
+      tools: this.tools.map(({ _profile, ...q }) => q), tool: L.tool?.id, sel: L.sel, drive: L.drive, pot: L.pot, compAngle: L.compAngle,
     });
   }
   async restore() {
@@ -302,7 +304,7 @@ export class App extends Emitter {
       const part = Workpiece.restore(s.wp.part); part.setup = s.wp.setup;
       if (s.machine === L.spec.id) { L.chuck = s.wp.chuck; const { setup: _s, chuck: _c, ...w } = s.wp; L.wp = { ...w, part, supported: false }; } else { this.items.push(part); this.hand ??= part; }
     }
-    if (s.machine === L.spec.id) { L.sel = { ...L.sel, ...s.sel }; L.pot = s.pot ?? L.pot; L.compAngle = s.compAngle ?? 0; }
+    if (s.machine === L.spec.id) { L.sel = { ...L.sel, ...s.sel }; L.restoreDrive(s.drive); L.pot = s.pot ?? L.pot; L.compAngle = s.compAngle ?? 0; }
     const tool = this.tools.find((q) => q.id === s.tool); if (tool) L.tool = tool;
     this.clearance(); this.emit('parts'); this.wake(1);
   }
