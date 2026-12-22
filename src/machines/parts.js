@@ -74,28 +74,28 @@ export function handwheel(k, r, { scale, ringR = r * 0.42, solid = false, rim = 
 
 /** Three or four jaw chuck. The jaws are separate nodes so that they can move. */
 export function chuck(k, spec, jaws) {
-  const { d, body, jaw } = spec.chuck, r = d / 2;
+  const { d, body, jaw } = spec.chuck, r = d / 2, q = Math.min(1, d / 160); // details shrink with small chucks
   const root = k.node('chuck', (b) => {
     b.mat(MAT.satin).cyl(0, 20, r * 0.86, 56, 2);
     b.mat(MAT.steelX).revolve([[18, 0], [18, r - 3], [21, r], [body - 5, r], [body - 1.5, r - 1.5], [body, r - 5], [body, spec.bore / 2 + 4], [body - 3, spec.bore / 2 + 1], [body - 3, spec.bore / 2], [10, spec.bore / 2], [10, 0]], 72);
     b.mat(mat(0x9b9da0, 0.3, 1, PAT.turned, 0)).revolve([[body * 0.56, r + 0.3], [body * 0.62, r + 0.35]], 72);
     for (let i = 0; i < jaws; i++) {
       b.push(rotX((i / jaws) * Math.PI * 2));
-      b.mat(MAT.dark).boxAt(body - 11, spec.bore / 2 + 3, -11, 11.3, r - spec.bore / 2 - 4, 22, 0.4);
-      b.mat(MAT.black).boxAt(body - 9, spec.bore / 2 + 4, -14.5, 5, r - spec.bore / 2 - 5, 29, 0.4);
+      b.mat(MAT.dark).boxAt(body - 11 * q, spec.bore / 2 + 3 * q, -11 * q, 11 * q + 0.3, r - spec.bore / 2 - 4 * q, 22 * q, 0.4);
+      b.mat(MAT.black).boxAt(body - 9 * q, spec.bore / 2 + 4 * q, -14.5 * q, 5 * q, r - spec.bore / 2 - 5 * q, 29 * q, 0.4);
       b.push(rotX(jaws === 4 ? 0 : Math.PI / jaws));
-      b.at(body * 0.4, 0, 0, () => { b.mat(MAT.satin).cylY(r - 3, r + 0.6, 12, 24, 0.5); b.mat(MAT.black).cylY(r, r + 0.75, 6.4, 4, 0); });
+      b.at(body * 0.4, 0, 0, () => { b.mat(MAT.satin).cylY(r - 3, r + 0.6, 12 * q, 24, 0.5); b.mat(MAT.black).cylY(r, r + 0.75, 6.4 * q, 4, 0); });
       b.pop();
       b.push(rotX(Math.PI / jaws));
-      b.at(body, r * 0.68, 0, () => { b.mat(MAT.dark).cyl(-6, 0.3, 8, 18, 0.4); b.mat(MAT.black).cyl(0, 0.5, 4.6, 6, 0); });
+      b.at(body, r * 0.68, 0, () => { b.mat(MAT.dark).cyl(-6, 0.3, 8 * q, 18, 0.4); b.mat(MAT.black).cyl(0, 0.5, 4.6 * q, 6, 0); });
       b.pop(); b.pop();
     }
   });
   const jm = k.node('jaw', (b) => {
     const J = jaw;
     b.mat(mat(0xaeb0b3, 0.28, 1, PAT.ground));
-    b.prism([[-9, 0], [J, 0], [J, 13], [J * 0.62, 13], [J * 0.62, 26], [J * 0.3, 26], [J * 0.3, 40], [-9, 40]], -10, 10, 1.1);
-    b.mat(MAT.dark); for (let i = 0; i < 5; i++) b.boxAt(4 + i * (J - 8) / 5, -0.5, -8.5, (J - 8) / 9, 1.2, 17, 0.3);
+    b.prism([[-9, 0], [J, 0], [J, 13], [J * 0.62, 13], [J * 0.62, 26], [J * 0.3, 26], [J * 0.3, 40], [-9, 40]].map(([x, y]) => [x < 0 ? x * q : x, y * q]), -10 * q, 10 * q, 1.1 * q);
+    b.mat(MAT.dark); for (let i = 0; i < 5; i++) b.boxAt(4 + i * (J - 8) / 5, -0.5, -8.5 * q, (J - 8) / 9, 1.2, 17 * q, 0.3);
   });
   root.jaws = [];
   for (let i = 0; i < jaws; i++) {
@@ -103,8 +103,8 @@ export function chuck(k, spec, jaws) {
   }
   root.setJaws = (rad) => root.jaws.forEach((n) => n.set(rotX(n.angle), T(body, Math.max(1.5, rad), 0)));
   // surface of revolution that stands in for the spinning jaws
-  root.blur = k.node('jawBlur', (b) => { const J = jaw; b.mat(mat(0x8f9195, 0.35, 1, PAT.turned, 0)); b.revolve([[body, 40], [body + J * 0.3, 40], [body + J * 0.3, 26], [body + J * 0.62, 26], [body + J * 0.62, 13], [body + J, 13], [body + J, 0]], 56); });
-  root.blur.visible = false; root.blur.shadow = false; root.add(root.blur);
+  root.blur = k.node('jawBlur', (b) => { const J = jaw; b.mat(mat(0x8f9195, 0.35, 1, PAT.turned, 0)); b.revolve([[body, 40], [body + J * 0.3, 40], [body + J * 0.3, 26], [body + J * 0.62, 26], [body + J * 0.62, 13], [body + J, 13], [body + J, 0]].map(([x, y]) => [x, y * q]), 56); });
+  root.jawH = 40 * q; root.blur.visible = false; root.blur.shadow = false; root.add(root.blur);
   return root;
 }
 
@@ -133,9 +133,10 @@ export function toolPost(k, hh, size = 1) {
 
 /**
  * Tool in its holder. Tip at the origin, cutting towards -z; the holder leads
- * towards the tool post at (+75, 0, +75).
+ * towards the tool post at (+75, 0, +75). On a small machine the node is scaled
+ * by `g`; boring bars keep their real size.
  */
-export function toolModel(k, tool, grade) {
+export function toolModel(k, tool, grade, g = 1) {
   const edge = mat(rgb(grade.color), grade.rough, 0.75), shank = mat(0x2c2d30, 0.42, 0.85), hss = tool.grade === 'hss';
   return k.node('tool', (b) => {
     const block = (x0, x1, z0, z1) => {
@@ -145,7 +146,7 @@ export function toolModel(k, tool, grade) {
     };
     const br = tool.broken;
     if (tool.kind === 'int') {
-      const R = tool.bar / 2, L = tool.reach;
+      const R = tool.bar / 2 / g, L = tool.reach / g;
       b.mat(MAT.satin).at(0, 0, -R + 1.5, () => { b.cyl(4, L + 78, R, 24, 1); });
       b.mat(shank).at(0, 0, 0, () => b.prism([[0, 0], [9, 0], [12, -R], [3, -R]], -R, 0, 0.3));
       if (!br) { b.mat(edge); if (tool.op === 'thread') b.push(rotX(-HALF)).prism([[-2.2, -3.8], [6, -4], [3, 0], [0, 0]], -2.6, 0, 0.1).pop(); else b.push(rotX(-HALF)).prism([[0, 0], [1.2, 6], [7.5, 5.4], [6.2, 0.7]], -3, 0, 0.15).pop(); }
@@ -194,7 +195,7 @@ export function toolModel(k, tool, grade) {
 const rgb = (c) => c.map((v) => Math.round(v * 255)).reduce((a, v) => a * 256 + v, 0);
 
 /** Drill chuck, drills, centres... tip at the origin, shank towards +x. */
-export function tailToolModel(k, tool) {
+export function tailToolModel(k, tool, g = 1) {
   const L = tool.reach;
   return k.node('tailTool', (b) => {
     if (tool.op === 'center') {
@@ -202,10 +203,10 @@ export function tailToolModel(k, tool) {
       b.mat(MAT.dark).revolve([[33, 0], [33, 22], [36, 24], [66, 24], [70, 20], [70, 10]], 36); b.mat(MAT.satin).cyl(66, L + 20, 10.5, 24, 1, 11.5); return;
     }
     const d = tool.d, r = d / 2, hss = tool.grade === 'hss', col = tool.op === 'ream' ? mat(0xb9bbbe, 0.2, 1) : hss ? mat(0x4a4744, 0.34, 0.9) : mat(0xb48a35, 0.3, 0.9);
-    const chuckAt = L - 92;
+    const chuckAt = L - 92, c = g < 1 ? Math.max(0.74, (r + 5) / 23) : 1; // a small machine carries a small drill chuck
     b.mat(MAT.satin).cyl(chuckAt + 60, L + 20, 9.5, 24, 1);
-    b.mat(MAT.dark).revolve([[chuckAt, 0], [chuckAt, 9], [chuckAt + 14, 21], [chuckAt + 24, 23], [chuckAt + 62, 23], [chuckAt + 66, 18], [chuckAt + 66, 0]], 36);
-    b.mat(mat(0x9a9ca0, 0.35, 1, PAT.knurl)).cyl(chuckAt + 26, chuckAt + 42, 23.6, 40, 0.6);
+    b.mat(MAT.dark).revolve([[chuckAt, 0], [chuckAt, 9 * c], [chuckAt + 14, 21 * c], [chuckAt + 24, 23 * c], [chuckAt + 62, 23 * c], [chuckAt + 66, 18 * c], [chuckAt + 66, 0]], 36);
+    b.mat(mat(0x9a9ca0, 0.35, 1, PAT.knurl)).cyl(chuckAt + 26, chuckAt + 42, 23 * c + 0.6, 40, 0.6);
     if (tool.op === 'centerDrill') { b.mat(col).revolve([[0, 0], [d * 0.3, r], [d * 1.1, r], [d * 1.1 + d * 1.0, d * 1.06]], 24); b.cyl(d * 2.1, chuckAt + 4, d * 1.06, 24, 0.2); return; }
     const tip = tool.broken ? chuckAt - 22 : 0, pt = tool.op === 'drill' ? r / Math.tan((59 * Math.PI) / 180) : 1;
     b.mat(col);

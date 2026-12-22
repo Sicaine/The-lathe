@@ -1,3 +1,4 @@
+import { minStickOut } from '../machines/specs.js';
 import { evaluate } from './inspect.js';
 import { PARTS } from './parts.js';
 
@@ -14,9 +15,14 @@ const live = (app, spec) => {
   if (app._live?.key !== key) app._live = { key, r: evaluate(p, spec, false).results };
   return app._live.r;
 };
+/** Wanted stick-out, or what the spindle bore of this machine leaves possible. */
+export function stickOut(app, out) {
+  const p = work(app) ?? app.hand; if (!p) return out;
+  const [a, b] = p.extent(); return Math.round(Math.max(out, minStickOut(app.lathe.spec, p.stock.d, b - a)));
+}
 export const STEP = {
   take: (s) => ({ k: 'take', v: { stock: s }, hl: 'rack', go: 'rack', test: (a) => sameStock(a.hand, s) || sameStock(work(a), s) }),
-  mount: (out) => ({ k: 'mount', v: { out }, hl: 'chuck', go: 'work', sheet: 'chuck', test: (a) => a.lathe.wp && Math.abs(a.lathe.wp.stickOut - out) < 16 }),
+  mount: (out) => ({ k: 'mount', v: { out }, hl: 'chuck', go: 'work', sheet: 'chuck', test: (a) => a.lathe.wp && Math.abs(a.lathe.wp.stickOut - stickOut(a, out)) < 16 }),
   four: () => ({ k: 'four', hl: 'chuck', sheet: 'chuck', test: (a) => a.lathe.chuck === '4jaw' }),
   center: (max) => ({ k: 'center', v: { max }, hl: 'chuck', sheet: 'center', test: (a) => a.lathe.wp && a.lathe.runout(a.lathe.wp.z0 + a.lathe.wp.part.extent()[1] - 6) <= max + 0.02 }),
   tight: () => ({ k: 'tight', hl: 'chuck', sheet: 'chuck', test: (a) => a.lathe.wp?.tight >= 1 && !a.lathe.chuckKey }),
@@ -26,7 +32,7 @@ export const STEP = {
   start: () => ({ k: 'start', hl: 'lever', test: (a) => a.lathe.spinning && a.lathe.guard }),
   touch: () => ({ k: 'touch', hl: 'x', test: (a) => !!a.lathe.tool?.dro?.setX }),
   thread: (p) => ({ k: 'gear', v: { p }, hl: 'feedgear', go: 'head', test: (a) => Math.abs(a.lathe.gear.pitch - p) < 0.01 }),
-  nut: () => ({ k: 'nut', hl: 'halfNut', test: (a) => a.lathe.halfNut }),
+  nut: () => ({ k: 'nut', hl: 'halfNut', test: (a) => a.lathe.halfNut || (a.lathe.spec.fixedNut && a.lathe.feedAxis === 'z') }),
   swivel: (deg) => ({ k: 'swivel', v: { deg }, hl: 'compAngle', sheet: 'swivel', test: (a) => Math.abs(Math.abs(a.lathe.compAngle) - deg) < 0.06 }),
   tail: (op, d) => ({ k: `tail.${op}`, v: { d }, hl: 'tailTool', go: 'tail', sheet: 'tail', test: (a) => a.lathe.tail.tool?.op === op && (!d || a.lathe.tail.tool.d === d) }),
   support: () => ({ k: 'support', hl: 'quill', go: 'tail', test: (a) => !!a.lathe.wp?.supported }),

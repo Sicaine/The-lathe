@@ -5,12 +5,13 @@ facing cut to a small assembly. It runs in the browser, in German and English.
 
 ![Turning a cylinder on the Praktikant GSD](docs/workpiece.jpg)
 
-You pick one of three machines, fetch a bar from the rack or have it cut and
+You pick one of four machines, fetch a bar from the rack or have it cut and
 delivered, chuck it, centre it with a dial gauge and a soft hammer, set the
 gears and cut. The handbook ticks off the steps while you work. Finished parts
 go into the delivery bin, where they are measured against the drawing.
 
-Machines: WEILER Praktikant GSD, EMCO Emcomat 17D, WEILER Commodor 180 GSD.
+Machines: WEILER Praktikant GSD, EMCO Compact 5 (the manual bench lathe), EMCO
+Emcomat 17D, WEILER Commodor 180 GSD.
 
 This is for practice only. It does not replace the safety briefing at a real
 machine. The project is not affiliated with WEILER or EMCO.
@@ -58,7 +59,12 @@ Lengths are in millimetres. `x` points from the spindle nose to the tailstock,
 1. Add an entry to `SPECS` in `src/machines/specs.js`: sizes, gear selectors and
    the functions `rpm(sel)` and `feed(sel)`.
 2. Add a model builder and register it in `src/machines/index.js`.
-3. Add its line `machine.<id>` to the language files.
+3. Add its line `machine.<id>` to the language files. A line
+   `note.<id>.<chapter>` shows what is different on this machine in a chapter.
+
+Optional fields for small machines: `fixedNut` (no half nut, the lead screw
+coupling drives feed and threads), `oil` (hand oiling, no coolant pump),
+`maxWork` (thickest bar), `grip` (clamping force of the chuck).
 
 ### Add a language
 
@@ -71,6 +77,12 @@ Lengths are in millimetres. `x` points from the spindle nose to the tailstock,
 Speeds, feeds and threads of the Praktikant and the Emcomat follow the tables in
 their manuals. For the Commodor only the limits are published. The speeds in
 between are the R5 standard series, and 40 of the 200 feeds are modelled.
+
+The Compact 5 follows its English manual: speeds, belt positions, feeds,
+threads, slide travels and dials. Its colours are a guess. Three things are
+additions for training that the original does not have: the chuck guard, the
+emergency stop and the digital readout. Bars over 60 mm do not fit, so the parts
+E13 and E16 need one of the bigger machines.
 
 Cutting forces follow Kienzle, tool life follows Taylor. The values are typical
 textbook figures, good for learning, not for setting up a real job.

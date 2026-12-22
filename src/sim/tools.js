@@ -128,8 +128,17 @@ export const DEFAULT_TOOLS = () => [
   makeTool('threadInt', { id: 'T10', bar: 10, height: 0.1 }),
 ];
 
-/** Recommended starting values for a tool in a material. */
-export function recommend(tool, mat, finishing = false) {
+/**
+ * Recommended starting values for a tool in a material. A bench lathe has no
+ * power for the usual roughing cut, so it gets less speed, feed and depth.
+ */
+export function recommend(tool, mat, finishing = false, spec = null) {
+  const r = book(tool, mat, finishing);
+  if (!spec || spec.power[0] > 1) return r;
+  const soft = mat.kc11 < 1200, turn = tool.op === 'turn' || tool.op === 'bore' || tool.op === 'chamfer';
+  return { vc: Math.min(r.vc, turn ? (finishing ? 120 : soft ? 90 : 40) : soft ? 40 : 25), feed: turn ? 0.07 : r.feed, ap: Math.min(r.ap, finishing ? 0.15 : soft ? 0.8 : 0.5) };
+}
+function book(tool, mat, finishing) {
   const [lo, hi] = mat.vc[tool.grade];
   const f = { turn: 1, chamfer: 0.7, groove: 0.55, part: 0.5, thread: 0.45, bore: 0.75, knurl: 0.2, drill: 0.75, centerDrill: 0.6, ream: 0.35, center: 0 }[tool.op] ?? 1;
   const vc = (lo + (hi - lo) * (finishing ? 0.8 : 0.45)) * f;

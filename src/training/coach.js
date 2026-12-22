@@ -36,7 +36,7 @@ export class Coach {
   /** Numbers that go into the hint texts. */
   vars() {
     const m = this.app.lathe, tool = m.tool; if (!tool || !m.wp) return {};
-    const r = recommend(tool, m.wp.part.mat), d = Math.max(4, 2 * (m.cut.r || m.wp.part.stock.d / 2));
+    const r = recommend(tool, m.wp.part.mat, false, m.spec), d = Math.max(4, 2 * (m.cut.r || m.wp.part.stock.d / 2));
     return { vc: Math.round(r.vc), n: Math.round((1000 * r.vc) / (Math.PI * d) / 10) * 10, f: r.feed.toFixed(2) };
   }
 }

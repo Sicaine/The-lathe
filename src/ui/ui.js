@@ -70,7 +70,7 @@ export class UI {
 
   // --- pointing at controls -------------------------------------------------
   highlight(id) {
-    const s = this.app.lathe.spec, k = ALIAS[id] ? s.selectors.find((q) => q.group === (id === 'speed' ? 'speed' : 'feed')).id : id === 'pot' ? 'pot' : id;
+    const s = this.app.lathe.spec, k = ALIAS[id] ? s.selectors.find((q) => q.group === (id === 'speed' ? 'speed' : 'feed')).id : id === 'halfNut' && s.fixedNut ? 'feed' : id;
     this.target = this.app.control(k); this.until = performance.now() + 9000; this.ring.firstChild.textContent = t(`ctl.${id}`) === `ctl.${id}` ? '' : t(`ctl.${id}`);
     document.querySelectorAll('.glow').forEach((e) => e.classList.remove('glow')); for (const e of document.querySelectorAll(`[data-ctl="${id}"],.w-${id}`)) { e.classList.add('glow'); setTimeout(() => e.classList.remove('glow'), 9000); }
     this.app.wake(1);

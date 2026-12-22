@@ -33,7 +33,10 @@ test('speed and feed tables match the manuals', () => {
   const cs = new Set();
   for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) for (let k = 0; k < 2; k++) cs.add(c.rpm({ k13: a, abc: b, motor: k }));
   assert.equal(cs.size, 18); assert.equal(Math.max(...cs), 2000);
-  assert.equal(SPECS.length, 3);
+  const k = spec('compact-5');
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((belt) => k.rpm({ belt })), [200, 330, 550, 950, 1500, 2400]);
+  assert.equal(k.feed({ gears: 0 }).long, 0.07); assert.equal(k.feed({ gears: 0 }).cross, 0);
+  assert.equal(SPECS.length, 4);
 });
 
 test('straight turning reaches the diameter on the readout', () => {

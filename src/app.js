@@ -5,7 +5,7 @@ import * as store from './core/store.js';
 import { Atlas } from './gfx/atlas.js';
 import { Node, Renderer, WorkView } from './gfx/renderer.js';
 import { num, t } from './i18n/index.js';
-import { buildMachine, spec } from './machines/index.js';
+import { buildMachine, fits, spec } from './machines/index.js';
 import { Kit } from './machines/parts.js';
 import { Lathe } from './sim/lathe.js';
 import { MATERIALS, STANDARD_STOCK } from './sim/materials.js';
@@ -19,6 +19,13 @@ import { DroScreen } from './world/dro.js';
 import { PLACES, Workshop } from './world/workshop.js';
 
 const T = M4.translate, BENCH_TOP = 970, BIN_SHOWN = 6;
+/** Closer camera places for a bench lathe: [eye, target]. */
+const SMALL = {
+  machine: (H) => [[330, H + 400, 1080], [130, H - 60, 0]],
+  work: (H, end) => [[end + 78, H + 185, 175], [Math.max(76, end - 14), H - 4, 5]],
+  head: (H) => [[-150, H + 90, 520], [-90, H - 20, 40]],
+  tail: (H, end, L) => [[(end + L.tail.z) / 2 + 170, H + 200, 540], [(end + L.tail.z) / 2 + 55, H - 15, 0]],
+};
 
 /**
  * Owns the scene, the machine and everything the trainee carries around.
@@ -66,7 +73,7 @@ export class App extends Emitter {
     const m = this.model = this.models[id], L = this.lathe = new Lathe(spec(id)), s = m.style;
     this.root.add(m.root);
     const f = s.bedWidth / 2, H = L.spec.axisHeight;
-    const tray = { x: [-40, s.bedX1 ?? 900], z: [-f - 130, f + 190], y: H - L.spec.centerHeight - (s.bedH ?? 200) + 8 };
+    const tray = s.tray ?? { x: [-40, s.bedX1 ?? 900], z: [-f - 130, f + 190], y: H - L.spec.centerHeight - (s.bedH ?? 200) + 8 };
     if (this.chips) { this.chips.clear(); this.chips.tray = tray; } else this.chips = new Chips(this.r, tray);
     this.r.lamp = [250, H + 600, 250, 0.6];
     this.shadowAll = true;
@@ -126,6 +133,7 @@ export class App extends Emitter {
 
   mount(out) {
     const L = this.lathe, p = this.hand; if (!p || L.wp || L.spinning) return;
+    if (!fits(L.spec, p.stock)) { L.emit('blocked', { id: 'tooBig' }); return; }
     this.items = this.items.filter((q) => q !== p); this.hand = null; this.flying = null;
     L.steady = null; L.mount(p, out); this.clearance(); this.emit('parts'); this.persist();
   }
@@ -141,7 +149,7 @@ export class App extends Emitter {
     if (L.tool && z < end + 4 && x < R + 5) { L.car += end + 12 - z; const x2 = L.tip()[1]; if (x2 < R + 5) L.cross += R + 8 - x2; }
     if (L.tail.tool ? L.tailTip < end + 1 : L.tail.z - L.tail.quill < end + 5) { L.tail.locked = false; L.tail.quill = 0; L.tail.z = Math.min(L.spec.centers + 60, end + (L.tail.tool?.reach ?? 0) + 60); }
     L.car = clamp(L.car, L.spec.travel.z[0], L.spec.travel.z[1]);
-    L.tail.z = Math.max(L.tail.z, Math.min(L.spec.centers + 60, L.car + 60));
+    L.tail.z = Math.max(L.tail.z, Math.min(L.spec.centers + 60, L.car + L.gap + 10));
   }
   deliver(p) {
     this.items = this.items.filter((q) => q !== p); if (this.hand === p) this.hand = this.items.at(-1) ?? null;
@@ -171,7 +179,7 @@ export class App extends Emitter {
   get workMaterial() { return MATERIALS[this.lathe?.wp?.part.material ?? this.hand?.material ?? this.trainer.activeSpec?.stock.material ?? 's235']; }
   targetRpm(type, d, finish) {
     const tool = type === 'drill' ? this.tailTool('drill', d) : this.lathe.tool?.type === type ? this.lathe.tool : this.tools.find((q) => q.type === type);
-    return Math.min(rpmFor(recommend(tool, this.workMaterial, finish).vc, d), this.lathe.spec.selectors.length ? this.maxRpm : 1e4);
+    return Math.min(rpmFor(recommend(tool, this.workMaterial, finish, this.lathe.spec).vc, d), this.lathe.spec.selectors.length ? this.maxRpm : 1e4);
   }
   get maxRpm() {
     const s = this.lathe.spec; if (s._max) return s._max; let best = 0;
@@ -183,7 +191,7 @@ export class App extends Emitter {
 
   goto(name, now) {
     const H = this.lathe.spec.axisHeight, L = this.lathe, w = L.wp, end = w ? w.z0 + w.part.extent()[1] : 170, c = this.cam, tb = this.model.wheels;
-    const P = {
+    const small = L.spec.centerHeight < 100, P = (small ? SMALL[name]?.(H, end, L) : null) ?? {
       machine: [[620, H + 760, 2350], [300, H - 110, 0]],
       work: [[end + 125, H + 300, 275], [Math.max(120, end - 20), H - 4, 8]],
       head: [[-150, H + 130, 1500], [-150, H - 90, 100]],

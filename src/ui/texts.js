@@ -1,4 +1,5 @@
 import { num, t } from '../i18n/index.js';
+import { stickOut } from '../training/course.js';
 import { PARTS } from '../training/parts.js';
 import { stockName } from './sheets.js';
 
@@ -14,10 +15,11 @@ export function stepText(s, app) {
   const v = s.v ?? {};
   switch (s.k) {
     case 'take': return t('step.take', { stock: stockName(v.stock) });
-    case 'mount': return t('step.mount', { out: v.out });
+    case 'mount': return t('step.mount', { out: stickOut(app, v.out) });
     case 'center': return t('step.center', { max: num(v.max, 2) });
     case 'tool': return t('step.tool', { tool: v.types.slice(0, 2).map((q) => `${app.tools.find((w) => w.type === q).id} ${t(`tool.${q}`)}`).join(` ${t('or')} `) });
     case 'speed': return t('step.speed', { n: Math.round(app.targetRpm(v.type, v.d, v.finish) / 10) * 10 });
+    case 'nut': return t(app.lathe.spec.fixedNut ? 'step.nut.fixed' : 'step.nut');
     case 'gear': return t('step.gear', { p: num(v.p, 2) });
     case 'swivel': return t('step.swivel', { deg: num(v.deg, 2) });
     case 'feature': return t('step.feature', { what: featureText(PARTS[v.id].features[v.i]) });
