@@ -1,5 +1,6 @@
 import { num, t, languages, lang } from '../i18n/index.js';
 import { MATERIALS, ORDER_DIAMETERS, ORDER_LENGTHS, stockMass, stockPrice } from '../sim/materials.js';
+import { minStickOut } from '../machines/specs.js';
 import { GRADES, TOOL_TYPES, recommend, rpmFor } from '../sim/tools.js';
 import { evaluate } from '../training/inspect.js';
 import { btn, h, rich } from './dom.js';
@@ -57,7 +58,7 @@ export function chuck(app, ui, live) {
     const p = app.hand; if (!p) return [note('chuck.intro'), carried(app, ui), type];
     const [a, b] = p.extent(), len = b - a, spec = app.trainer.activeSpec, k = `${p.id}/${p.version}`;
     if (ui.state.outKey !== k) { ui.state.outKey = k; ui.state.out = Math.min(len - 15, app.trainer.nextStep?.v?.out ?? spec?.stick ?? len * 0.6); }
-    const passes = p.stock.d < L.spec.bore - 1, min = passes ? 8 : Math.max(8, len - L.spec.chuck.jaw + 2);
+    const min = minStickOut(L.spec, p.stock.d, len);
     ui.state.out = Math.max(min, ui.state.out);
     return [note('chuck.intro'), carried(app, ui), sketch(live, p, () => ({ spec: p === app.hand ? spec : null, cursor: null })), h('div.row', btn(t('chuck.flip'), () => app.flip(p), { title: t('chuck.flip.t') })), type,
       range(live, { min: Math.ceil(min), max: Math.floor(len - 8), step: 1, digits: 0, label: t('chuck.out'), get: () => ui.state.out, set: (v) => { ui.state.out = v; live.tick(); } }),
@@ -110,7 +111,7 @@ export function tools(app, ui, live) {
   const L = app.lathe, want = app.trainer.nextStep?.v?.types ?? [], sel = app.tools.find((q) => q.id === ui.state.tool) ?? L.tool ?? app.tools[0], T = TOOL_TYPES[sel.type], mat = app.workMaterial;
   const grid = h('div.toolgrid', app.tools.map((q) => h('button', { type: 'button', class: `${q === sel ? 'on' : ''} ${want.includes(q.type) ? 'want' : ''} ${q === L.tool ? 'in' : ''}`, 'aria-pressed': String(q === sel), title: t(`tool.${q.type}`), onclick: () => { ui.state.tool = q.id; ui.refresh(); } }, h('i', { html: toolIcon(q) }), h('b', q.id), h('span', t(`tool.${q.type}`)), live.cls(h('i.w'), 'bad', () => q.wear > 0.7 || q.broken))));
   const opt = (k, list, name) => list?.length > 1 && field(t(`tool.${k}`), live.seg(list.map((v) => [v, name(v)]), () => sel[k], (v) => { const n = app.vary(sel, { [k]: v }); ui.state.tool = n.id; ui.refresh(); }));
-  const d = Math.max(5, app.trainer.activeSpec?.stock.d ?? app.lathe.wp?.part.stock.d ?? 30), row = (fin) => { const r = recommend(sel, mat, fin); return h('tr', h('th', t(fin ? 'rec.finish' : 'rec.rough')), h('td', num(r.vc, 0)), h('td', num(r.feed, 2)), h('td', num(r.ap, 2)), h('td', num(Math.round(Math.min(app.maxRpm, rpmFor(r.vc, d)) / 10) * 10, 0))); };
+  const d = Math.max(5, app.trainer.activeSpec?.stock.d ?? app.lathe.wp?.part.stock.d ?? 30), row = (fin) => { const r = recommend(sel, mat, fin, app.lathe.spec); return h('tr', h('th', t(fin ? 'rec.finish' : 'rec.rough')), h('td', num(r.vc, 0)), h('td', num(r.feed, 2)), h('td', num(r.ap, 2)), h('td', num(Math.round(Math.min(app.maxRpm, rpmFor(r.vc, d)) / 10) * 10, 0))); };
   const g = GRADES[sel.grade], turning = ['turn', 'bore'].includes(sel.op);
   const hgt = () => sel.height;
   return [grid, h('div.toolhead', h('h4', `${sel.id} · ${t(`tool.${sel.type}`)}`), h('p', t(`tool.${sel.type}.t`))),
@@ -129,8 +130,8 @@ export function tail(app, ui, live) {
   const need = app.trainer.nextStep?.k?.startsWith('tail.') ? app.trainer.nextStep : null, ds = TOOL_TYPES[kind].d;
   const d = ds ? (ui.state.tailD?.[kind] ?? (cur?.type === kind ? cur.d : ds[Math.floor(ds.length / 2)])) : undefined;
   const depth = () => (T.tool && L.wp ? Math.max(0, L.wp.z0 + L.wp.part.extent()[1] - L.tailTip) : 0), gap = () => (T.tool && L.wp ? L.tailTip - L.wp.z0 - L.wp.part.extent()[1] : 0);
-  const near = () => { if (!w || !T.tool) return; if (T.locked) L.lockTail(false); L.moveTail(w.z0 + w.part.extent()[1] + T.tool.reach + T.quill + 4); app.wake(1); };
-  const rec = ds && recommend(app.tailTool(kind, d), app.workMaterial), n = rec && Math.round(Math.min(app.maxRpm, rpmFor(rec.vc, d)) / 10) * 10;
+  const near = () => { if (!w || !T.tool) return; if (T.locked) L.lockTail(false); L.moveTail(w.z0 + w.part.extent()[1] + T.tool.reach + T.quill + (L.openDepth() > 5 ? 0 : 4) - L.openDepth()); app.wake(1); };
+  const rec = ds && recommend(app.tailTool(kind, d), app.workMaterial, false, L.spec), n = rec && Math.round(Math.min(app.maxRpm, rpmFor(rec.vc, d)) / 10) * 10;
   return [note('tail.intro'), live.seg(['liveCenter', 'centerDrill', 'drill', 'reamer'].map((k) => [k, t(`tail.${k}`)]), () => kind, (v) => { ui.state.tail = v; ui.refresh(); }, 'wrap two'), h('p.note', t(`tail.${kind}.t`)),
     ds && field(t('tail.d'), h('select', { onchange: (e) => { (ui.state.tailD ??= {})[kind] = +e.target.value; ui.refresh(); } }, ds.map((v) => h('option', { value: String(v), selected: v === d }, `Ø ${num(v, v % 1 ? 2 : 0)}`)))),
     rec && h('p.note', h('b', t('tail.rec', { n, f: num(rec.feed, 2), v: num(rec.feed * n / 60, 1) }))),

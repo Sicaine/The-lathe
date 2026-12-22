@@ -1,5 +1,6 @@
 import { chapter, t } from '../i18n/index.js';
 import { COURSE } from '../training/course.js';
+import { fits } from '../machines/specs.js';
 import { PARTS } from '../training/parts.js';
 import { btn, h, icon, rich } from './dom.js';
 import { FIGURES } from './figures.js';
@@ -37,7 +38,12 @@ export class Handbook {
       const p = x.pages[this.tr.page] ?? x.pages[0];
       return h('article', head, h('div.pages', x.pages.map((_, i) => h('button', { type: 'button', 'aria-label': t('book.page', { n: i + 1 }), 'aria-current': String(i === this.tr.page), class: this.tr.read.has(`${c.id}/${i}`) ? 'read' : '', onclick: () => this.tr.open(c.id, i) }))), h('h3', p.h), this.paras(p.p), p.fig && FIGURES[p.fig]?.(this.app, this.ui), p.after && this.paras(p.after), p.quiz && this.quiz(`${c.id}/${this.tr.page}`, p.quiz));
     }
-    return h('article', head, h('p.goal', rich(x.goal)), c.parts.map((id) => this.partCard(PARTS[id], c)), this.steps(c), h('h3', t('book.how')), this.paras(x.p), x.tips && [h('h3', t('book.tips')), h('ul.tips', x.tips.map((q) => h('li', rich(q))))], x.quiz && this.quiz(c.id, x.quiz));
+    return h('article', head, h('p.goal', rich(x.goal)), this.machineNote(c), c.parts.map((id) => this.partCard(PARTS[id], c)), this.steps(c), h('h3', t('book.how')), this.paras(x.p), x.tips && [h('h3', t('book.tips')), h('ul.tips', x.tips.map((q) => h('li', rich(q))))], x.quiz && this.quiz(c.id, x.quiz));
+  }
+  /** What is different in this chapter on the chosen machine. */
+  machineNote(c) {
+    const s = this.app.lathe.spec, big = c.parts.some((id) => !fits(s, PARTS[id].stock)), key = `note.${s.id}.${c.id}`, x = t(key);
+    return [big && h('p.alarm', t('book.tooBig', { m: s.short, d: s.maxWork })), !big && x !== key && h('p.own', h('b', s.short), ' ', rich(x))];
   }
   paras(list = []) { return list.map((q) => (Array.isArray(q) ? h('ul', q.map((i) => h('li', rich(i)))) : h('p', rich(q)))); }
   partCard(p, c) {

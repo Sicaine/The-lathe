@@ -47,20 +47,23 @@ function droRow(app, live, axis) {
 /** Everything the hands do at the machine. */
 export function console_(app, ui) {
   const live = new Live(), L = () => app.lathe, spec = L().spec;
-  const sels = (g) => spec.selectors.filter((s) => s.group === g).map((s) => h('div.sel', { 'data-ctl': s.id }, live.seg(s.positions.map((p, i) => [i, p]), () => L().sel[s.id], (v) => L().select(s.id, v))));
+  const sels = (g) => spec.selectors.filter((s) => s.group === g).map((s) => h('div.sel', { 'data-ctl': s.id }, s.list ? gearList(s) : live.seg(s.positions.map((p, i) => [i, p]), () => L().sel[s.id], (v) => L().select(s.id, v), s.positions.length > 5 ? 'three' : '')));
+  // change gears: too many combinations for a row of buttons
+  const gearList = (s) => { const e = h('select', { 'aria-label': t('ctl.feedgear'), onchange: () => { if (!L().select(s.id, +e.value)) e.value = String(L().sel[s.id]); } }, s.positions.map((p, i) => h('option', { value: String(i) }, `${num(+p, 2)} mm`))); live.watch(() => L().sel[s.id], (v) => { e.value = String(v); }); return e; };
   const estop = h('button.estop', { type: 'button', title: t('estop.title'), onclick: () => (L().estop ? L().releaseEstop() : L().pressEstop()) }, h('span', live.text('span', () => t(L().estop ? 'estop.release' : 'estop'))));
   live.cls(estop, 'in', () => L().estop);
   const lever = live.seg([[-1, '↺', t('lever.rev')], [0, t('lever.stop'), `${t('lever.stop')} (${t('key.space')})`], [1, '↻', t('lever.fwd')]], () => L().lever, (v) => L().setLever(v), 'lever'); lever.dataset.ctl = 'lever';
   const pot = spec.pot && h('input.pot', { type: 'range', min: 0, max: 1, step: 0.005, value: String(L().pot), 'aria-label': t('pot'), 'data-ctl': 'pot', oninput: (e) => { L().pot = +e.target.value; app.wake(); } });
   if (pot) live.watch(() => L().pot, (v) => { if (document.activeElement !== pot) pot.value = v; });
-  const sw = (id, get, set, title) => { const e = live.switch(t(`sw.${id}`), get, set, title); e.dataset.ctl = id; return e; };
+  const sw = (id, get, set, title, name) => { const e = live.switch(name || t(`sw.${id}`), get, set, title); e.dataset.ctl = id; return e; };
   const el = h('section.console', { 'aria-label': t('console') },
     h('div.cell.spindle', h('h3', t('cell.spindle')),
       h('div.row', estop, h('div.rpm', { 'data-ctl': 'speed' }, live.text('output', () => String(Math.round(Math.abs(L().rpm)))), h('small', t('u.rpm')), live.text('span.set', () => `${t('set')} ${Math.round(L().setRpm)}`))), lever,
-      h('div.row.sw', sw('main', () => L().main, (v) => L().setMain(v)), sw('guard', () => L().guard, (v) => L().setGuard(v)), sw('coolant', () => L().coolant, (v) => L().setCoolant(v)))),
-    h('div.cell.gears', h('h3', t('cell.speed')), h('div.sels', { 'data-ctl': 'speed' }, sels('speed'), pot), h('h3', t('cell.feed')), h('div.sels', { 'data-ctl': 'feedgear' }, sels('feed')),
-      h('div.feedout', live.text('output', () => `f ${num(L().gear.long, 3)}`), live.text('output', () => `X ${num(L().gear.cross, 3)}`), live.text('output', () => `P ${num(L().gear.pitch, 2)}`), h('small', t('u.mmrev')))),
-    h('div.cell.feed', h('h3', t('cell.drive')), h('div.col', h('div', { 'data-ctl': 'feed' }, live.seg([['z', 'Z', t('feed.z')], [null, '0', t('feed.off')], ['x', 'X', t('feed.x')]], () => L().feedAxis, (v) => L().setFeed(v))),
+      h('div.row.sw', sw('main', () => L().main, (v) => L().setMain(v)), sw('guard', () => L().guard, (v) => L().setGuard(v)), sw('coolant', () => L().coolant, (v) => L().setCoolant(v), undefined, spec.oil && t('sw.oil')))),
+    h('div.cell.gears', h('h3', t(spec.fixedNut ? 'cell.belt' : 'cell.speed')), h('div.sels', { 'data-ctl': 'speed' }, sels('speed'), pot), h('h3', t(spec.fixedNut ? 'cell.change' : 'cell.feed')), h('div.sels', { 'data-ctl': 'feedgear' }, sels('feed')),
+      h('div.feedout', live.text('output', () => `f ${num(L().gear.long, 3)}`), !spec.fixedNut && live.text('output', () => `X ${num(L().gear.cross, 3)}`), live.text('output', () => `P ${num(L().gear.pitch, 2)}`), h('small', t('u.mmrev')))),
+    spec.fixedNut ? h('div.cell.feed', h('h3', t('cell.drive')), h('div.col', { 'data-ctl': 'halfNut' }, sw('feed', () => L().feedAxis === 'z', (v) => L().setFeed(v ? 'z' : null), t('coupling.title'), t('sw.coupling')), h('p.note', t('coupling.note'))))
+      : h('div.cell.feed', h('h3', t('cell.drive')), h('div.col', h('div', { 'data-ctl': 'feed' }, live.seg([['z', 'Z', t('feed.z')], [null, '0', t('feed.off')], ['x', 'X', t('feed.x')]], () => L().feedAxis, (v) => L().setFeed(v))),
       h('div', { 'data-ctl': 'feedDir' }, live.seg([[-1, '←', t('dir.in')], [1, '→', t('dir.out')]], () => L().feedDir, (v) => L().setFeedDir(v))),
       sw('halfNut', () => L().halfNut, (v) => L().setHalfNut(v), t('nut.title')), sw('stop', () => L().stopZ !== null, (v) => { L().stopZ = v ? L().car : null; app.wake(); }, t('stop.title')))),
     h('div.cell.axes', h('div.wheels', wheel(app, live, 'z', t('axis.z')), wheel(app, live, 'x', t('axis.x')), wheel(app, live, 'comp', t('axis.comp')), wheel(app, live, 'quill', t('axis.quill')))));
@@ -73,7 +76,7 @@ export function monitor(app, ui) {
   const row = (id, unit, get, bar, bad) => { const b = h('i.bar', h('i')), r = h('div.m', { title: t(`mon.${id}.t`) }, h('span', t(`mon.${id}`)), live.text('output', get), h('small', unit), bar && b); if (bar) live.watch(() => Math.round(Math.min(1, bar()) * 50) / 50, (v) => { b.firstChild.style.transform = `scaleX(${v})`; }); if (bad) live.cls(r, 'bad', bad); return r; };
   const tempT = () => (L().tail.drilling ? L().tail.tool?.temp : L().tool?.temp) ?? 20;
   const partT = () => { const w = L().wp; return w ? w.part.tempAt(Math.max(1, (w.part.extent()[1] + L().clampZ) / 2)) : 20; };
-  const rec = () => { const w = L().wp, q = L().tool; if (!w || !q) return ''; const r = recommend(q, w.part.mat); return t('mon.rec', { vc: Math.round(r.vc), f: num(r.feed, 2) }); };
+  const rec = () => { const w = L().wp, q = L().tool; if (!w || !q) return ''; const r = recommend(q, w.part.mat, false, L().spec); return t('mon.rec', { vc: Math.round(r.vc), f: num(r.feed, 2) }); };
   const el = h('aside.monitor', { 'aria-label': t('mon') },
     h('div.warp', h('span', t('warp')), live.seg([[1, '1×'], [4, '4×'], [10, '10×']], () => L().warp, (v) => { L().warp = v; })),
     row('vc', 'm/min', () => (on() ? num(L().cut.vc, 0) : '–')), row('f', 'mm', () => (on() ? num(L().cut.feed, 2) : '–')), row('ap', 'mm', () => (on() ? num(L().cut.depth, 2) : '–')),
@@ -83,7 +86,7 @@ export function monitor(app, ui) {
     row('ra', 'µm', () => (on() ? num(L().cut.ra, 1) : '–')),
     row('wear', '%', () => (L().tool ? num(L().tool.wear * 100, 0) : '–'), () => L().tool?.wear ?? 0, () => L().tool?.wear > 0.7),
     live.text('p.rec', rec));
-  const dro = h('div.dros', { 'data-ctl': 'dro' }, droRow(app, live, 'x'), droRow(app, live, 'z'));
+  const dro = h('div.dros', { 'data-ctl': 'dro', title: L().spec.dro ? undefined : t('dro.aid') }, droRow(app, live, 'x'), droRow(app, live, 'z'));
   const hint = h('div.coach', { role: 'status', 'aria-live': 'polite' });
   live.watch(() => app.coach.current?.id ?? '', (id) => { hint.className = `coach ${id ? `on ${app.coach.current.level}` : ''}`; if (id) hint.replaceChildren(h('b', t(`coach.${id}`)), h('span', t(`coach.${id}.t`, app.coach.vars()))); });
   return { el, live, hint, dro };
