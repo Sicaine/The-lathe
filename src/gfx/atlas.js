@@ -1,6 +1,6 @@
 /** Shelf-packed canvas atlas for scales, plates and lettering. */
 export class Atlas {
-  constructor(width = 2048, height = 3584) {
+  constructor(width = 2048, height = 4608) {
     this.width = width; this.height = height;
     this.canvas = document.createElement('canvas'); this.canvas.width = width; this.canvas.height = height;
     this.ctx = this.canvas.getContext('2d');
