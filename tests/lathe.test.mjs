@@ -182,3 +182,15 @@ test('speed: a second of heavy cutting takes far less than a second', () => {
   assert.ok(ms < 500, `${ms} ms`);
   console.log(`# 1 s at 8x time lapse: ${ms.toFixed(0)} ms`);
 });
+
+test('free sliding stops at the work and keeps the scale rings right', () => {
+  const { m, part } = setup({ d: 30 }); const end = m.wp.z0 + part.extent()[1];
+  m.place(m.car + end + 60 - m.tip()[0], m.cross + 8 - m.tip()[1]);
+  const dial = m.dial.z, car = m.car;
+  assert.equal(m.slide('z', -200), false);
+  assert.ok(m.tip()[0] > end - 1 && m.tip()[0] < end + 2, `z ${m.tip()[0] - end}`);
+  assert.ok(Math.abs(m.dial.z - dial - (m.car - car)) < 1e-9);
+  assert.equal(part.removed ?? 0, 0); assert.equal(m.accident, null);
+  assert.ok(m.slide('x', 30)); assert.ok(m.slide('z', -20));
+  m.setLever(1); run(m, 1); const at = m.car; assert.equal(m.slide('z', 50), false); assert.equal(m.car, at);
+});

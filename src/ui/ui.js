@@ -31,6 +31,8 @@ export class UI {
   /** On a phone the handbook covers the machine, so it steps aside. */
   #uncover() { if (innerWidth <= 900 && !this.app.settings.bookHidden) this.toggleBook(); }
   toggleBook() { const s = this.app.settings; s.bookHidden = !s.bookHidden; this.app.saveSettings(); this.root.classList.toggle('nobook', s.bookHidden); this.app.wake(1); }
+  /** Dragging the carriage by mouse: a shortcut no real lathe has. */
+  freeMove(v) { this.app.settings.freeMove = v; this.app.saveSettings(); if (v) this.toast(t('free.on'), 'warn'); }
   toggleSound() { const s = this.app.settings; s.muted = !s.muted; this.app.sound.mute(s.muted); this.app.saveSettings(); }
   toStart() { if (this.app.lathe.spinning) { this.toast(t('start.stop'), 'warn'); return; } this.app.saveNow(); this.close(); this.onStart(); }
 
