@@ -30,7 +30,7 @@ test('every label used in the code exists', () => {
   const used = new Set(files.flatMap((f) => [...readFileSync(dir(f), 'utf8').matchAll(/\b(?:t|note)\('([\w.]+)'/g)].map((m) => m[1])));
   for (const id of Object.keys(MATERIALS)) used.add(`mat.${id}`);
   for (const [id, d] of Object.entries(TOOL_TYPES)) { used.add(`${d.kind === 'tail' ? 'tail' : 'tool'}.${id}`); used.add(`${d.kind === 'tail' ? 'tail' : 'tool'}.${id}.t`); }
-  for (const id of Object.keys(GRADES)) used.add(`grade.${id}`);
+  for (const id of Object.keys(GRADES)) { used.add(`grade.${id}`); used.add(`grade.${id}.name`); }
   const lathe = readFileSync(dir('sim/lathe.js'), 'utf8');
   for (const m of lathe.matchAll(/crash\('(\w+)'\)/g)) for (const s of ['', '.what', '.real', '.avoid']) used.add(`acc.${m[1]}${s}`);
   for (const m of lathe.matchAll(/violate\('(\w+)'\)/g)) used.add(`viol.${m[1]}`);

@@ -3,7 +3,8 @@ import { stickOut } from '../training/course.js';
 import { PARTS } from '../training/parts.js';
 import { stockName } from './sheets.js';
 
-const tolText = (f) => { const [a, b] = f.tol, s = (v) => (v === 0 ? '0' : `${v > 0 ? '+' : '−'}${num(Math.abs(v), Math.abs(v) < 0.1 || (v * 10) % 1 ? (Math.round(Math.abs(v) * 1000) % 10 ? 3 : 2) : 1)}`); return a === -b ? `±${s(b).slice(1)}` : `${s(b)}/${s(a)}`; };
+/** Deviations of a dimension, such as ±0.1 or +0.033/0. */
+export const tolText = (f) => { const [a, b] = f.tol, s = (v) => (v === 0 ? '0' : `${v > 0 ? '+' : '−'}${num(Math.abs(v), Math.abs(v) < 0.1 || (v * 10) % 1 ? (Math.round(Math.abs(v) * 1000) % 10 ? 3 : 2) : 1)}`); return a === -b ? `±${s(b).slice(1)}` : `${s(b)}/${s(a)}`; };
 const d = (v) => num(v, v % 1 ? (Math.round(v * 100) % 10 ? 2 : 1) : 0);
 /** One drawing requirement in words. */
 export function featureText(f) {

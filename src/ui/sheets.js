@@ -43,7 +43,7 @@ export function rack(app, ui, live) {
 }
 function card(id) {
   const m = MATERIALS[id];
-  return h('div.matcard', h('p', t(`mat.${id}`)), h('dl', h('div', h('dt', t('mat.hb')), h('dd', `${m.hb} HB`)), h('div', h('dt', t('mat.kc')), h('dd', `${m.kc11} N/mm²`)), h('div', h('dt', 'vc HSS'), h('dd', m.vc.hss.join('–'))), h('div', h('dt', 'vc HM'), h('dd', (m.group === 'steel' || m.group === 'stainless' ? m.vc.p25 : m.vc.k10).join('–'))), h('div', h('dt', t('mat.chip')), h('dd', t(`chip.${m.chip}`)))));
+  return h('div.matcard', h('p', t(`mat.${id}`)), h('dl', h('div', h('dt', t('mat.hb')), h('dd', `${m.hb} HB`)), h('div', h('dt', t('mat.kc')), h('dd', `${m.kc11} N/mm²`)), h('div', h('dt', 'vc HSS'), h('dd', m.vc.hss.join('–'))), h('div', h('dt', t('mat.vc.hm')), h('dd', (m.group === 'steel' || m.group === 'stainless' ? m.vc.p25 : m.vc.k10).join('–'))), h('div', h('dt', t('mat.chip')), h('dd', t(`chip.${m.chip}`)))));
 }
 
 // --- chuck -------------------------------------------------------------------
@@ -111,14 +111,14 @@ export function center(app, ui, live) {
 export function tools(app, ui, live) {
   const L = app.lathe, want = app.trainer.nextStep?.v?.types ?? [], sel = app.tools.find((q) => q.id === ui.state.tool) ?? L.tool ?? app.tools[0], T = TOOL_TYPES[sel.type], mat = app.workMaterial;
   const grid = h('div.toolgrid', app.tools.map((q) => h('button', { type: 'button', class: `${q === sel ? 'on' : ''} ${want.includes(q.type) ? 'want' : ''} ${q === L.tool ? 'in' : ''}`, 'aria-pressed': String(q === sel), title: t(`tool.${q.type}`), onclick: () => { ui.state.tool = q.id; ui.refresh(); } }, h('i', { html: toolIcon(q) }), h('b', q.id), h('span', t(`tool.${q.type}`)), live.cls(h('i.w'), 'bad', () => q.wear > 0.7 || q.broken))));
-  const opt = (k, list, name) => list?.length > 1 && field(t(`tool.${k}`), live.seg(list.map((v) => [v, name(v)]), () => sel[k], (v) => { const n = app.vary(sel, { [k]: v }); ui.state.tool = n.id; ui.refresh(); }));
+  const opt = (k, list, name, cls) => list?.length > 1 && field(t(`tool.${k}`), live.seg(list.map((v) => [v, name(v)]), () => sel[k], (v) => { const n = app.vary(sel, { [k]: v }); ui.state.tool = n.id; ui.refresh(); }, cls));
   const d = Math.max(5, app.trainer.activeSpec?.stock.d ?? app.lathe.wp?.part.stock.d ?? 30), row = (fin) => { const r = recommend(sel, mat, fin, app.lathe.spec); const n = Math.min(app.maxRpm, rpmFor(r.vc, d)); return h('tr', h('th', t(fin ? 'rec.finish' : 'rec.rough')), h('td', num(r.vc, 0)), h('td', num(feedFor(r, app.lathe.spec, n), 2)), h('td', num(r.ap, 2)), h('td', num(Math.round(n / 10) * 10, 0))); };
   const g = GRADES[sel.grade], turning = ['turn', 'bore'].includes(sel.op);
   const hgt = () => sel.height;
   return [grid, h('div.toolhead', h('h4', `${sel.id} · ${t(`tool.${sel.type}`)}`), h('p', t(`tool.${sel.type}.t`))),
     sel.broken && h('p.alarm', t('tool.broken')), !sel.broken && sel.wear > 0.7 && h('p.alarm', t('tool.worn')),
     h('div.row', sel === L.tool ? h('span.tag', t('tool.mounted')) : btn(t('tool.mount'), () => { if (app.mountTool(sel)) ui.refresh(); }, { cls: 'primary', ico: 'tool' }), btn(t('tool.edge'), () => { const n = app.vary(sel, {}); ui.state.tool = n.id; ui.refresh(); }, { title: t('tool.edge.t') })),
-    h('div.fields', opt('grade', T.grades, (v) => GRADES[v].name.replace(/ \(.*/, '')), h('p.note', `${t(`grade.${sel.grade}`)} `, h('b', t('grade.data', { hv: g.hv, temp: g.maxTemp }))),
+    h('div.fields', opt('grade', T.grades, (v) => t(`grade.${v}.name`), 'wrap'), h('p.note', `${t(`grade.${sel.grade}`)} `, h('b', t('grade.data', { hv: g.hv, temp: g.maxTemp }))),
       turning && opt('nose', T.nose, (v) => `R${num(v, 1)}`), turning && h('p.note', t('nose.t')), opt('rake', T.rake, (v) => `${v}°`), T.rake?.length > 1 && h('p.note', t(sel.rake > 9 ? 'rake.high' : sel.rake < 0 ? 'rake.neg' : 'rake.mid')), opt('width', T.width, (v) => `${v} mm`), opt('bar', T.bar, (v) => `Ø${v}`), T.bar && h('p.note', t('bar.t'))),
     h('h4', t('height')), h('p.note', t('height.t')),
     h('div.height', range(live, { min: -1, max: 1, step: 0.05, digits: 2, get: hgt, set: (v) => { if (L.spinning) { L.violate('toolRunning'); return; } sel.height = v; app.wake(); live.tick(); }, label: t('height.now') }), btn(t('height.auto'), () => { if (!L.spinning) { sel.height = 0; app.sound.clack(); app.wake(); live.tick(); } })),
@@ -210,22 +210,34 @@ export function drive(app, ui, live) {
 const TOOLS = ['caliper', 'micrometer', 'bore', 'depth', 'thread', 'rough'], RES = { caliper: 0.02, micrometer: 0.002, bore: 0.004 };
 export function measure(app, ui, live) {
   const L = app.lathe, part = L.wp?.part ?? app.hand, tr = app.trainer; if (!part) return [note('measure.empty'), carried(app, ui)];
-  const s = (ui.state.measure ??= { tool: 'caliper', z: 5 }), len = part.extent()[1] - part.extent()[0], spec = tr.activeSpec, onM = !!L.wp; s.z = Math.min(s.z, len);
+  const s = (ui.state.measure ??= { tool: 'caliper', z: 5 }), spec = tr.activeSpec, onM = !!L.wp;
+  const outside = () => ['caliper', 'micrometer'].includes(s.tool), raw = () => !part.turned(part.extent()[1] - s.z);
+  /** After a cut, start in the middle of the surface the tool stands at, or else of the first one from the right. */
+  const place = () => {
+    const inside = s.tool === 'bore', key = `${part.id}/${part.version}/${inside}`; if (L.spinning || s.key === key) return; s.key = key;
+    const [a, b] = part.extent(), tip = L.wp && L.tool && (L.tool.kind === 'int') === inside ? 2 * L.tip()[1] : null, all = part.lands(inside), off = (q) => Math.abs(q.d - tip);
+    const near = tip === null ? [] : all.filter((q) => off(q) < 0.3), q = near.length ? near.reduce((m, q) => (off(q) < off(m) ? q : m)) : all[0]; s.z = q ? b - (q.a + q.b) / 2 : Math.min(s.z, 5, b - a);
+  };
+  live.add(place);
+  live.watch(() => (onM && s.tool === 'caliper' && !L.spinning ? part.extent()[1] - s.z : null), (z) => { app.caliper = z; app.wake(0.2); });
   const read = () => {
     if (L.spinning) return { txt: '– – –', note: t('measure.stop') };
     const [z0, z1] = part.extent(), z = z1 - s.z, g = part.growth(z), jit = (r) => (Math.sin(z * 91 + part.version) * r) / 2, warm = part.tempAt(z);
     const w = warm > 30 ? t('measure.warm', { t: num(warm, 0), e: num(part.stock.d * (g - 1) * 1000, 0) }) : '';
-    if (s.tool === 'caliper') { const d = part.outer(z, 1.2).d * g; return { v: Math.round((d + jit(0.02)) / 0.02) * 0.02, digits: 2, unit: 'mm', pre: 'Ø', note: w, x: true }; }
-    if (s.tool === 'micrometer') { const o = part.outer(z, 6), d = o.d * g; return { v: Math.round((d + jit(0.004)) * 200) / 200, digits: 3, unit: 'mm', pre: 'Ø', note: o.round > 0.03 ? t('measure.round', { v: num(o.round, 2) }) : w, x: true }; }
+    if (s.tool === 'caliper') { const d = part.outer(z, 1.2).d * g; return { v: Math.round((d + jit(0.02)) / 0.02) * 0.02, digits: 2, unit: 'mm', pre: 'Ø', note: raw() ? t('measure.raw') : w, x: true }; }
+    if (s.tool === 'micrometer') { const o = part.outer(z, 6), d = o.d * g; return { v: Math.round((d + jit(0.004)) * 200) / 200, digits: 3, unit: 'mm', pre: 'Ø', note: o.round > 0.03 ? t('measure.round', { v: num(o.round, 2) }) : raw() ? t('measure.raw') : w, x: true }; }
     if (s.tool === 'bore') { const d = part.inner(z).d * g; return d < 1 ? { txt: '–', note: t('measure.noBore') } : { v: d + jit(0.004), digits: 3, unit: 'mm', pre: 'Ø', note: w, x: L.tool?.kind === 'int' }; }
     if (s.tool === 'depth') { const st = part.steps(0.3).map((q) => z1 - q).filter((q) => q > 0.3), n = st.reduce((a, q) => (Math.abs(q - s.z) < Math.abs(a - s.z) ? q : a), z1 - z0); return { v: n, digits: 2, unit: 'mm', pre: 'L', note: t('measure.steps', { list: [...st.map((q) => num(q, 1)), `${num(z1 - z0, 1)} (${t('measure.total')})`].join(' · ') }) }; }
     if (s.tool === 'thread') { const ins = part.inner(z).d > 5 && part.thread(z - 4, z + 4, 1) ? 1 : 0, q = part.thread(z - 4, z + 4, ins); return q ? { v: q.pitch, digits: 2, unit: 'mm', pre: 'P', note: t('measure.thread', { a: num(q.major, 2), b: num(q.minor, 2) }) } : { txt: '–', note: t('measure.noThread') }; }
     const q = part.surface(z); return { v: q.cut > 0.5 ? q.ra : 25, digits: 1, unit: 'µm', pre: 'Ra', note: q.cut > 0.5 ? '' : t('measure.raw') };
   };
-  const cv = sketch(live, part, () => ({ spec, cursor: s.z, inside: s.tool === 'bore' }), (c) => { const mv = (e) => { if (!c.map || (e.type === 'pointermove' && !e.buttons)) return; s.z = Math.min(len - 0.2, Math.max(0.2, c.map.zAt(e.offsetX))); seen(); live.tick(); }; c.addEventListener('pointerdown', mv); c.addEventListener('pointermove', mv); });
-  const seen = () => { if (!L.spinning) tr.flags.measured = true; };
+  const cv = sketch(live, part, () => ({ spec, cursor: s.z, inside: s.tool === 'bore' }), (c) => { const mv = (e) => { if (!c.map || (e.type === 'pointermove' && !e.buttons)) return; const [a, b] = part.extent(); s.z = Math.min(b - a - 0.2, Math.max(0.2, c.map.zAt(e.offsetX))); seen(); live.tick(); }; c.addEventListener('pointerdown', mv); c.addEventListener('pointermove', mv); });
+  const seen = () => { if (!L.spinning && !(outside() && raw())) tr.flags.measured = true; };
   const out = h('div.lcd', { onclick: seen }, live.text('output', () => { const r = read(); return r.txt ?? `${r.pre} ${num(r.v, r.digits)}`; }), live.text('small', () => read().unit ?? ''));
-  const set = L.wp && L.tool && ['caliper', 'micrometer', 'bore'].includes(s.tool) && btn(t('measure.setX'), () => { const r = read(); if (r.x && r.v) { L.droSet('x', r.v); seen(); ui.toast(t('measure.setX.ok', { id: L.tool.id, d: num(r.v, 3) }), 'ok'); } }, { cls: 'primary wide', title: t('measure.setX.t') });
+  const set = L.wp && L.tool && ['caliper', 'micrometer', 'bore'].includes(s.tool) && btn(t('measure.setX'), () => { const r = read(); if (!r.x || !r.v) return;
+    const use = () => { L.droSet('x', r.v); seen(); ui.toast(t('measure.setX.ok', { id: L.tool.id, d: num(r.v, 3) }), 'ok'); };
+    if (Math.abs(r.v - 2 * L.tip()[1]) < 0.5) use(); // the tool does stand there
+    else ui.confirm(outside() && raw() ? t('measure.askRaw') : t('measure.askFar', { a: num(L.droValue().x, 2), b: num(r.v, 2) }), use, t('measure.askYes')); }, { cls: 'primary wide', title: t('measure.setX.t') });
   let table = null;
   if (spec && !L.spinning) { const rs = evaluate(part, spec, false).results; table = h('table.check', h('tbody', rs.map((r) => h('tr', { class: r.ok ? 'ok' : '' }, h('td', r.ok ? '✓' : '·'), h('td', featureText(r.f)), h('td', valueText(r)))))); }
   return [live.seg(TOOLS.map((k) => [k, t(`meas.${k}`)]), () => s.tool, (v) => { s.tool = v; ui.refresh(); }, 'wrap'), h('p.note', t(`meas.${s.tool}.t`)), cv, h('p.cap', t('measure.drag')), out, live.text('p.note.mnote', () => read().note ?? ''), set, set && h('p.note', t('measure.setX.t')),

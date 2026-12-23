@@ -52,11 +52,12 @@ export const PARTS = {
 };
 for (const [id, p] of Object.entries(PARTS)) if (p) p.id = id;
 
-/** Target outside contour as [z, diameter] pairs, for drawings and overlays. */
-export function outline(part) {
-  const seg = [];
+/** Outside surfaces as [from, to, diameter, diameter], joined at the shoulders. */
+function surfaces(part) {
+  const seg = [], grooves = new Set();
   for (const f of part.features) {
     if (f.t === 'od' || f.t === 'groove') seg.push([f.a, f.b, f.d, f.d]);
+    if (f.t === 'groove') grooves.add(seg.at(-1));
     if (f.t === 'thread' && !f.inside) seg.push([f.a, f.b, f.d, f.d]);
     if (f.t === 'taper') seg.push([f.a, f.b, f.da, f.db]);
     if (f.t === 'knurl') seg.push([f.a - 2, f.b, part.raw, part.raw]);
@@ -66,8 +67,12 @@ export function outline(part) {
   const steps = part.features.filter((f) => f.t === 'step').map((f) => f.z).concat(0, part.L);
   const snap = (z) => steps.find((s) => Math.abs(s - z) <= 2.1) ?? z;
   for (const s of seg) { s[0] = snap(s[0]); s[1] = snap(s[1]); }
-  for (let i = 1; i < seg.length; i++) if (Math.abs(seg[i][0] - seg[i - 1][1]) < 2.2) { const z = steps.includes(seg[i][0]) ? seg[i][0] : seg[i - 1][1]; seg[i][0] = z; seg[i - 1][1] = z; }
-  const pts = [[0, 0]]; let z = 0;
+  for (let i = 1; i < seg.length; i++) if (Math.abs(seg[i][0] - seg[i - 1][1]) < 2.2) { const z = steps.includes(seg[i][0]) || grooves.has(seg[i]) ? seg[i][0] : seg[i - 1][1]; seg[i][0] = z; seg[i - 1][1] = z; }
+  return seg;
+}
+/** Target outside contour as [z, diameter] pairs, for drawings and overlays. */
+export function outline(part) {
+  const seg = surfaces(part), pts = [[0, 0]]; let z = 0;
   for (const [a, b, d0, d1] of seg) {
     if (a > z + 0.01) pts.push([z, part.raw], [a, part.raw]);
     pts.push([a, d0], [b, d1]); z = b;
@@ -80,6 +85,14 @@ export function outline(part) {
   }
   return pts;
 }
+/** Holes from end to end. The checked ranges start inside, the hole itself has no gaps. */
 export function boreOutline(part) {
-  return part.features.filter((f) => f.t === 'bore' || (f.t === 'thread' && f.inside)).map((f) => ({ a: Math.max(0, f.a - (f.a <= 3 ? f.a : 0)), b: f.b >= part.L - 3 ? part.L : f.b, d: f.d, thread: f.t === 'thread' ? f.p : 0 })).sort((x, y) => x.a - y.a);
+  const holes = part.features.filter((f) => f.t === 'bore' || (f.t === 'thread' && f.inside)).map((f) => ({ a: f.a, b: f.b, d: f.d, thread: f.t === 'thread' ? f.p : 0 })).sort((x, y) => x.a - y.a);
+  holes.forEach((q, i) => { q.b = holes[i + 1]?.a ?? part.L; q.a = holes[i - 1]?.b ?? 0; });
+  return holes;
+}
+/** Every position along the part that needs a length dimension, without the ends. */
+export function shoulders(part) {
+  const z = [...surfaces(part), ...boreOutline(part).map((q) => [q.a, q.b])].flatMap((q) => [q[0], q[1]]);
+  return [...new Set(z)].filter((q) => q > 0 && q < part.L).sort((a, b) => a - b);
 }
