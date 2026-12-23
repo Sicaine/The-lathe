@@ -87,6 +87,7 @@ export function chuck(k, spec, jaws) {
       b.at(body * 0.4, 0, 0, () => { b.mat(MAT.satin).cylY(r - 3, r + 0.6, 12 * q, 24, 0.5); b.mat(MAT.black).cylY(r, r + 0.75, 6.4 * q, 4, 0); });
       b.pop();
       b.push(rotX(Math.PI / jaws));
+      b.at(body + 0.25, r * 0.86, 0, () => { b.push(rotY(HALF)); k.text(b, i ? `${i}·${jaws}` : `Ø${d}`, 7 * q, { px: 44, weight: 600, color: '#2b2d30' }, MAT.steelX); b.pop(); });
       b.at(body, r * 0.68, 0, () => { b.mat(MAT.dark).cyl(-6, 0.3, 8 * q, 18, 0.4); b.mat(MAT.black).cyl(0, 0.5, 4.6 * q, 6, 0); });
       b.pop(); b.pop();
     }
@@ -142,7 +143,7 @@ export function toolModel(k, tool, grade, g = 1) {
     const block = (x0, x1, z0, z1) => {
       b.mat(mat(0x55575b, 0.36, 0.9, PAT.ground)); b.boxAt(x0, -34, z0, x1 - x0, 58, z1 - z0, 2.5);
       b.mat(MAT.dark); for (const t of [0.22, 0.5, 0.78]) { const x = x0 + (x1 - x0) * (tool.kind === 'int' ? t : 0.4), z = z0 + (z1 - z0) * (tool.kind === 'int' ? 0.4 : t); b.push(T(x, 0, z)); b.cylY(23, 33, 5.2, 16, 0.8); b.mat(MAT.black).cylY(32, 33.4, 2.6, 6, 0); b.mat(MAT.dark); b.pop(); }
-      b.mat(MAT.satin).at(x0 + (x1 - x0) * 0.75, 24, z0 + (z1 - z0) * 0.88, () => b.cylY(0, 16, 6, 20, 1));
+      b.at(x0 + (x1 - x0) * 0.75, 24, z0 + (z1 - z0) * 0.88, () => { b.mat(MAT.satin).cylY(0, 17, 3, 16, 0.6); b.mat(mat(0x96989c, 0.34, 1, PAT.knurl)).push(rotZ(HALF)).cyl(1, 8, 7.5, 28, 0.8).pop(); });
     };
     const br = tool.broken;
     if (tool.kind === 'int') {
@@ -194,6 +195,24 @@ export function toolModel(k, tool, grade, g = 1) {
 }
 const rgb = (c) => c.map((v) => Math.round(v * 255)).reduce((a, v) => a * 256 + v, 0);
 
+/** Flutes of a twist drill along x: a core and two helical lands from the tip to `end`. */
+export function twist(b, tip, end, r, pt = r * 0.6) {
+  const dir = Math.sign(end - tip), len = Math.abs(end - tip), turns = len / (r * 11.2), N = Math.max(24, Math.round(turns * 30));
+  b.cyl(Math.min(tip + dir * pt * 0.5, end), Math.max(tip + dir * pt * 0.5, end), r * 0.42, 12, 0.1);
+  for (const s of [0, Math.PI]) {
+    let prev = null;
+    for (let i = 0; i <= N; i++) {
+      const q = i / N, a = s + q * turns * Math.PI * 2, ring = [];
+      for (let j = 0; j <= 8; j++) {
+        const w = a + (j / 8 - 0.5) * 1.75, rr = j === 0 || j === 8 ? r * 0.45 : r, x = tip + dir * (pt * (rr / r) + q * (len - pt));
+        ring.push(b.v([x, rr * Math.cos(w), rr * Math.sin(w)], [0.1, Math.cos(w + (j - 4) * 0.14), Math.sin(w + (j - 4) * 0.14)]));
+      }
+      if (!prev) { const c = b.v([tip, 0, 0], [-dir, 0, 0]); for (let j = 0; j < 8; j++) b.tri(c, ring[j + 1], ring[j]); } else for (let j = 0; j < 8; j++) b.quad(prev[j], prev[j + 1], ring[j + 1], ring[j]);
+      prev = ring;
+    }
+  }
+}
+
 /** Drill chuck, drills, centres... tip at the origin, shank towards +x. */
 export function tailToolModel(k, tool, g = 1) {
   const L = tool.reach;
@@ -211,21 +230,7 @@ export function tailToolModel(k, tool, g = 1) {
     const tip = tool.broken ? chuckAt - 22 : 0, pt = tool.op === 'drill' ? r / Math.tan((59 * Math.PI) / 180) : 1;
     b.mat(col);
     if (tool.op === 'ream') { b.cyl(0, chuckAt - 20, r * 0.8, 20, 0.5); for (let i = 0; i < 8; i++) { b.push(rotX((i / 8) * Math.PI * 2)); b.boxAt(0.5, 0, -r * 0.13, Math.min(60, chuckAt - 24), r, r * 0.26, 0.4); b.pop(); } b.mat(MAT.satin).cyl(chuckAt - 20, chuckAt + 4, Math.min(r * 0.8, 9), 20, 0.5); return; }
-    // twist drill: core plus two helical lands
-    const end = chuckAt - 14, turns = (end - tip) / (d * 5.6);
-    b.cyl(tip + (tool.broken ? 0 : pt * 0.5), end, r * 0.42, 12, 0.1);
-    for (const s of [0, Math.PI]) {
-      const N = Math.max(24, Math.round(turns * 22)); let prev = null;
-      for (let i = 0; i <= N; i++) {
-        const q = i / N, a = s + q * turns * Math.PI * 2, ring = [];
-        for (let j = 0; j <= 6; j++) {
-          const w = a + (j / 6 - 0.5) * 1.75, rr = j === 0 || j === 6 ? r * 0.45 : r, x = tip + (tool.broken ? 0 : pt * (rr / r)) * (1 - 0) + q * (end - tip - pt);
-          ring.push(b.v([x, rr * Math.cos(w), rr * Math.sin(w)], [0.1, Math.cos(w + (j - 3) * 0.18), Math.sin(w + (j - 3) * 0.18)]));
-        }
-        if (!prev) { const c = b.v([tip, 0, 0], [-1, 0, 0]); for (let j = 0; j < 6; j++) b.tri(c, ring[j + 1], ring[j]); } else for (let j = 0; j < 6; j++) b.quad(prev[j], prev[j + 1], ring[j + 1], ring[j]);
-        prev = ring;
-      }
-    }
+    const end = chuckAt - 14; twist(b, tip, end, r, tool.broken ? 0 : pt);
     b.mat(MAT.satin).cyl(end - 1, chuckAt + 4, Math.min(r, 9.5), 24, 0.3);
   });
 }

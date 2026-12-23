@@ -1,7 +1,7 @@
 import { M4, V3 } from '../core/math.js';
 
 /** Surface patterns understood by the main shader (see shaders.js). */
-export const PAT = { plain: 0, paint: 1, ground: 2, turned: 3, cast: 4, floor: 5, decal: 6, wood: 7, wall: 8, emissive: 9, screen: 10, knurl: 11, rubber: 12, mesh: 13, sky: 14 };
+export const PAT = { plain: 0, paint: 1, ground: 2, turned: 3, cast: 4, floor: 5, decal: 6, wood: 7, wall: 8, emissive: 9, screen: 10, knurl: 11, rubber: 12, mesh: 13, sky: 14, granite: 15 };
 
 const srgb = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
 /** Material shorthand: colour, roughness, metalness, pattern, pattern parameter. */
@@ -88,6 +88,7 @@ export class Builder {
    */
   revolve(prof, seg = 32, a0 = 0, a1 = Math.PI * 2) {
     const n = prof.length;
+    if (seg >= 14) seg = Math.max(seg, roundness(Math.max(...prof.map((q) => q[1])) * M4.size(this.m), a1 - a0));
     const sn = [];
     for (let i = 0; i < n - 1; i++) {
       const dx = prof[i + 1][0] - prof[i][0], dr = prof[i + 1][1] - prof[i][1], l = Math.hypot(dx, dr) || 1;
@@ -199,6 +200,7 @@ export class Builder {
   }
   /** Scale ring: atlas strip wrapped around a cylinder along x. */
   scaleRing(rect, x0, x1, r, seg = 64, flip = false) {
+    seg = Math.max(seg, roundness(r * M4.size(this.m)));
     const old = this.cur;
     this.cur = { ...old, pat: PAT.decal };
     const [u0, v0, u1, v1] = rect;
@@ -224,6 +226,9 @@ export class Builder {
     return { vertices: buf, indices: new Uint32Array(this.idx), count: this.idx.length, lo, hi };
   }
 }
+
+/** Segments that keep a circle within 0.05 mm, so that no corner shows in a close-up. */
+const roundness = (r, arc = Math.PI * 2) => Math.ceil((Math.min(120, Math.PI / Math.acos(1 - Math.min(0.5, 0.05 / Math.max(r, 0.1)))) * Math.abs(arc)) / (Math.PI * 2));
 
 /** Catmull-Rom through the given points, for hoses and bent rods. */
 export function smooth(pts, n = 6) {

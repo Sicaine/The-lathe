@@ -76,6 +76,16 @@ coupling drives feed and threads), `oil` (hand oiling, no coolant pump),
    translate them.
 2. Register both in `src/i18n/index.js`. The tests report missing labels.
 
+### How the picture is made
+
+At the start the renderer photographs the empty workshop from the place of the
+machine. That picture lights the scene and is what the metal reflects. Shadows
+come from two depth maps, a sharp one around the camera target and a coarse one
+of the whole room. Once nothing moves, 24 slightly shifted frames are averaged
+and drawing stops, so a still picture has clean edges and costs nothing. Under
+Settings > Picture quality, "Fast" switches this and the contact shadows off,
+"High" keeps the full resolution on a slow graphics card. "Automatic" adapts.
+
 ## Where the numbers come from
 
 Speeds, feeds and threads of the Praktikant and the Emcomat follow the tables in

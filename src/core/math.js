@@ -29,6 +29,8 @@ export const M4 = {
     const z = V3.norm(V3.sub(eye, at)), x = V3.norm(V3.cross(up, z)), y = V3.cross(z, x);
     return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -V3.dot(x, eye), -V3.dot(y, eye), -V3.dot(z, eye), 1]);
   },
+  /** Scale factor of a transform. */
+  size: (m) => Math.hypot(m[0], m[1], m[2]),
   invert(m) {
     const o = new Float32Array(16), a = m;
     const b00 = a[0] * a[5] - a[1] * a[4], b01 = a[0] * a[6] - a[2] * a[4], b02 = a[0] * a[7] - a[3] * a[4];

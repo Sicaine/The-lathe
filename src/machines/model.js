@@ -96,7 +96,9 @@ export class MachineModel {
       b.mat(MAT.steel); b.prismX([[-150, sadTop + 6], [115, sadTop + 6], [115, crTop], [-150, crTop]], 34, 126, 1.5);
       b.mat(s.slideColor); b.boxAt(28, sadTop + 7, 100, 104, 21 * k, 20, 3);
       b.mat(MAT.dark); for (const z of [-120, -90]) b.boxAt(36, crTop - 6, z, 88, 6.4, 9, 0.3);
-      b.mat(MAT.satin).push(T(75, crTop, 75)); b.cylY(0, 7, 52, 56, 1.2); b.pop();
+      b.mat(MAT.satin).push(T(75, crTop, 75)); b.cylY(0, 7, 52, 56, 0.6); b.push(rotZ(HALF)); b.scaleRing(kit.atlas.scale(72, 6, 5), 0.8, 6.2, 52.12, 90); b.pop(); b.pop();
+      for (const z of [-60, 0, 60]) b.at(126, sadTop + 14 * k, z, () => { b.mat(MAT.dark).push(rotY(0)).cyl(-1, 2.2, 4, 18, 0.5); b.mat(MAT.black).cyl(2, 2.35, 2, 6, 0); b.pop(); });
+      for (const [x, z] of [[46, -40], [114, 20]]) b.at(x, crTop, z, () => { b.mat(MAT.brass).cylY(-1, 0.8, 4, 20, 0.3); b.mat(MAT.satin).push(T(0, 0.4, 0)).sphere(1.6, 14).pop(); });
     });
     this.carriage.add(this.cross);
     // The swivel turns around the tool post so that the tip stays where the
@@ -109,7 +111,7 @@ export class MachineModel {
       b.mat(s.compEnd ?? MAT.satin).boxAt(90, by + 2, -30, 20, 34 * k, 60, 4);
       b.mat(MAT.satin).at(0, by + 24 * k, 0, () => b.cyl(108, 124, 15, 32, 1.5));
     });
-    this.comp = kit.node('comp', (b) => { b.mat(MAT.steel); b.boxAt(-72, by + 14 * k, -38, 148, coTop - by - 14 * k, 76, 2.5); });
+    this.comp = kit.node('comp', (b) => { b.mat(MAT.steel); b.boxAt(-72, by + 14 * k, -38, 148, coTop - by - 14 * k, 76, 2.5); for (const x of [-46, -8, 30, 60]) P.screw(b, x, (coTop + by + 14 * k) / 2, 38, 3.2); });
     this.compWheel = P.handwheel(kit, 34, { scale: this.scaleFor('comp'), ringR: 22, rim: s.wheelRim, handle: true, solid: true, grip: MAT.black });
     this.compHandle = new Node('compHandle').set(T(124, by + 24 * k, 0), rotY(HALF)); this.compHandle.add(this.compWheel); this.wheels.comp = this.compWheel;
     this.comp.add(this.compHandle); this.swivel.add(this.compBase, this.comp);
@@ -155,7 +157,7 @@ export class MachineModel {
     this.stop = kit.node('stop', (b) => { b.mat(MAT.dark).boxAt(-30, -ch - 24, f - 18, 30, 38, 34, 3); b.mat(MAT.satin).at(0, -ch - 6, f + 6, () => b.cyl(-6, 12, 6, 16, 1)); }); this.stop.visible = false; this.root.add(this.stop);
     this.coolant = kit.node('coolant', (b) => {
       b.mat(MAT.satin).rod(smooth([[150, -ch + 40, -f + 20], [150, 30, -f + 20], [138, 112, -88], [100, 134, -58], [60, 120, -40]]), 6, 12);
-      b.mat(mat(0x2f6fb0, 0.4)); const p = [[60, 120, -40], [40, 100, -26], [22, 76, -16], [12, 52, -8]]; for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) { const q = V3.lerp(p[i], p[i + 1], j / 4); b.at(...q, () => b.sphere(7.5 - (i * 4 + j) * 0.25, 12)); }
+      b.mat(mat(0x2f6fb0, 0.4)); const p = [[60, 120, -40], [40, 100, -26], [22, 76, -16], [12, 52, -8]]; for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) { const q = V3.lerp(p[i], p[i + 1], j / 4); b.at(...q, () => b.sphere(7.5 - (i * 4 + j) * 0.25, 22)); }
     });
     this.carriage.add(this.coolant);
     this.jet = kit.node('jet', (b) => { b.mat(mat(0xe6f0ee, 0.04, 0)).rod([[12, 50, -8], [6, 34, -4], [2, 18, -1], [0, 4, 0]], 2.6, 10, 3.6); });
