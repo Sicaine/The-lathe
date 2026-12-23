@@ -57,6 +57,7 @@ export class UI {
     this.sheet.hidden = false; this.sheet.dataset.name = this.name; if (!fresh) body.scrollTop = old; live.tick();
   }
   #lathe(e) {
+    if (e.type === 'load' || (e.type === 'control' && this.app.lathe.spec.selectors.some((q) => q.id === e.id))) this.book?.render(); // numbers in the steps follow
     if (REFRESH.has(e.type) || (this.name === 'drive' && e.type === 'control' && DRIVE.has(e.id))) this.refresh();
     const msg = { blocked: [`block.${e.id}`, 'warn'], violation: [`viol.${e.id}`, 'bad'], toolBreak: [`break.${e.cause}`, 'bad'], toolWorn: ['ev.toolWorn', 'warn'], drillPacked: ['ev.drillPacked', 'warn'], stall: ['ev.stall', 'bad'], parted: ['ev.parted', 'ok'], supported: ['ev.supported', 'ok'], touch: [`ev.touch.${e.what}`, 'info'], stopHit: ['ev.stopHit', 'info'], feedFlipped: ['ev.feedFlipped', 'info'] }[e.type];
     if (msg) this.toast(t(msg[0]), msg[1]);

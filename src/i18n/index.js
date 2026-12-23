@@ -34,3 +34,5 @@ export const has = (key) => key in ui || key in base;
 export const chapter = (id) => book[id] ?? baseBook[id];
 /** Number in the notation of the language. */
 export const num = (v, digits = 2) => (Number.isFinite(v) ? v.toLocaleString(current, { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '–');
+/** 'T1, T2 or T3' in the language. */
+export const either = (list) => new Intl.ListFormat(current, { type: 'disjunction' }).format(list);

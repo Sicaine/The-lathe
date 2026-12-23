@@ -1,6 +1,7 @@
 import { dialStep } from '../machines/specs.js';
 import { num, t } from '../i18n/index.js';
-import { feedFor, recommend, rpmFor } from '../sim/tools.js';
+import { recommend } from '../sim/tools.js';
+import { startFeed, startRpm, turnDia } from '../training/guide.js';
 import { Live, h, icon } from './dom.js';
 import { stdName, trainName } from './sheets.js';
 
@@ -53,6 +54,7 @@ export function console_(app, ui) {
   // a belt is changed behind the cover, not at the front of the machine
   const behind = (text) => h('button.btn.behind', { type: 'button', title: t('drive.go'), onclick: () => ui.open('drive') }, live.text('span', text));
   const sels = (g) => spec.selectors.filter((q) => q.group === g).map((q) => h('div.sel', { 'data-ctl': q.id }, q.id === spec.drive?.beltSel ? behind(() => `${q.positions[L().sel[q.id]]} · ${Math.round(L().setRpm)}`) : seg(q)));
+  const chart = (top) => h('button.link', { type: 'button', title: t('gears.open'), onclick: () => { ui.state.chartTop = top; ui.open('gears'); } }, t('gears.table'));
   const wheels = spec.drive && behind(() => trainName(L().drive.t, stdName(spec)));
   const estop = h('button.estop', { type: 'button', title: t('estop.title'), onclick: () => (L().estop ? L().releaseEstop() : L().pressEstop()) }, h('span', live.text('span', () => t(L().estop ? 'estop.release' : 'estop'))));
   live.cls(estop, 'in', () => L().estop);
@@ -64,8 +66,8 @@ export function console_(app, ui) {
     h('div.cell.spindle', h('h3', t('cell.spindle')),
       h('div.row', estop, h('div.rpm', { 'data-ctl': 'speed' }, live.text('output', () => String(Math.round(Math.abs(L().rpm)))), h('small', t('u.rpm')), live.text('span.set', () => `${t('set')} ${Math.round(L().setRpm)}`))), lever,
       h('div.row.sw', sw('main', () => L().main, (v) => L().setMain(v)), sw('guard', () => L().guard, (v) => L().setGuard(v)), sw('coolant', () => L().coolant, (v) => L().setCoolant(v), undefined, spec.oil && t('sw.oil')))),
-    h('div.cell.gears', h('h3', t(spec.fixedNut ? 'cell.belt' : 'cell.speed')), h('div.sels', { 'data-ctl': 'speed' }, sels('speed'), pot), h('h3', t(spec.fixedNut ? 'cell.change' : 'cell.feed')), h('div.sels', { 'data-ctl': 'feedgear' }, sels('feed'), wheels),
-      h('div.feedout', live.text('output', () => `f ${num(L().gear.long, 3)}`), !spec.fixedNut && live.text('output', () => `X ${num(L().gear.cross, 3)}`), live.text('output', () => `P ${num(L().gear.pitch, 2)}`), h('small', t('u.mmrev')))),
+    h('div.cell.gears', h('h3', t(spec.fixedNut ? 'cell.belt' : 'cell.speed'), chart('speed')), h('div.sels', { 'data-ctl': 'speed' }, sels('speed'), pot), h('h3', t(spec.fixedNut ? 'cell.change' : 'cell.feed'), chart('feed')), h('div.sels', { 'data-ctl': 'feedgear' }, sels('feed'), wheels),
+      h('div.feedout', live.text('output', () => `f ${num(L().gear.long, 3)}`, { title: t('gears.long') }), !spec.fixedNut && live.text('output', () => `X ${num(L().gear.cross, 3)}`, { title: t('gears.cross') }), live.text('output', () => `P ${num(L().gear.pitch, 2)}`, { title: t('gears.pitch') }), h('small', t('u.mmrev')))),
     spec.fixedNut ? h('div.cell.feed', h('h3', t('cell.drive')), h('div.col', { 'data-ctl': 'halfNut' }, sw('feed', () => L().feedAxis === 'z', (v) => L().setFeed(v ? 'z' : null), t('coupling.title'), t('sw.coupling')), h('p.note', t('coupling.note'))))
       : h('div.cell.feed', h('h3', t('cell.drive')), h('div.col', h('div', { 'data-ctl': 'feed' }, live.seg([['z', 'Z', t('feed.z')], [null, '0', t('feed.off')], ['x', 'X', t('feed.x')]], () => L().feedAxis, (v) => L().setFeed(v))),
       h('div', { 'data-ctl': 'feedDir' }, live.seg([[-1, '←', t('dir.in')], [1, '→', t('dir.out')]], () => L().feedDir, (v) => L().setFeedDir(v))),
@@ -81,7 +83,7 @@ export function monitor(app, ui) {
   const row = (id, unit, get, bar, bad) => { const b = h('i.bar', h('i')), r = h('div.m', { title: t(`mon.${id}.t`) }, h('span', t(`mon.${id}`)), live.text('output', get), h('small', unit), bar && b); if (bar) live.watch(() => Math.round(Math.min(1, bar()) * 50) / 50, (v) => { b.firstChild.style.transform = `scaleX(${v})`; }); if (bad) live.cls(r, 'bad', bad); return r; };
   const tempT = () => (L().tail.drilling ? L().tail.tool?.temp : L().tool?.temp) ?? 20;
   const partT = () => { const w = L().wp; return w ? w.part.tempAt(Math.max(1, (w.part.extent()[1] + L().clampZ) / 2)) : 20; };
-  const rec = () => { const w = L().wp, q = L().tool; if (!w || !q) return ''; const r = recommend(q, w.part.mat, false, L().spec); return t('mon.rec', { vc: Math.round(r.vc), f: num(feedFor(r, L().spec, Math.min(app.maxRpm, rpmFor(r.vc, Math.max(4, w.part.stock.d)))), 2) }); };
+  const rec = () => { const w = L().wp, q = L().tool; if (!w || !q) return ''; const r = recommend(q, w.part.mat, false, L().spec); return t('mon.rec', { vc: Math.round(r.vc), f: num(startFeed(app, q, 'z', false, startRpm(app, q, false, turnDia(w.part.stock))), 2) }); };
   const el = h('aside.monitor', { 'aria-label': t('mon') },
     h('div.warp', h('span', t('warp')), live.seg([[1, '1×'], [4, '4×'], [10, '10×']], () => L().warp, (v) => { L().warp = v; })),
     row('vc', 'm/min', () => (on() ? num(L().cut.vc, 0) : '–')), row('f', 'mm', () => (on() ? num(L().cut.feed, 2) : '–')), row('ap', 'mm', () => (on() ? num(L().cut.depth, 2) : '–')),

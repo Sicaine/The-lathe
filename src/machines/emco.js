@@ -40,6 +40,7 @@ export function emcomat(kit, spec) {
     b.at(-352, -40, z + 0.6, () => b.label(t, 112, 240, WHITE)); b.pop();
   }));
   const Z = F + 11;
+  m.ctrl('plate', R, [-408, -160, Z - 4], [-296, 80, Z + 2], 'plate');
   m.addLever('ab', R, -222, 66, Z, [0.45, -0.45], { len: 82, hub: 26, ball: 12, tilt: 0.25, hubMat: MAT.black }); m.addLever('r12', R, -112, 66, Z, [0.45, -0.45], { len: 82, hub: 26, ball: 12, tilt: 0.25, hubMat: MAT.black });
   m.addKnob('feedDir', -222, -34, Z, ['←', '→'], { r: 26, span: 180, kind: 'toggle' }); m.addKnob('eh', -222, -126, Z, ['E', 'F', 'G', 'H'], { r: 26 }); m.addKnob('n37', -112, -126, Z, ['3', '4', '5', '6', '7'], { r: 26 });
   m.drive = new DriveView(m, {

@@ -140,7 +140,7 @@ export function recommend(tool, mat, finishing = false, spec = null) {
 }
 function book(tool, mat, finishing) {
   const [lo, hi] = mat.vc[tool.grade];
-  const f = { turn: 1, chamfer: 0.7, groove: 0.55, part: 0.5, thread: 0.45, bore: 0.75, knurl: 0.2, drill: 0.75, centerDrill: 0.6, ream: 0.35, center: 0 }[tool.op] ?? 1;
+  const f = { turn: 1, chamfer: 0.7, groove: 0.55, part: 0.5, thread: 0.45, bore: 0.75, knurl: 0.45, drill: 0.75, centerDrill: 0.6, ream: 0.35, center: 0 }[tool.op] ?? 1;
   const vc = (lo + (hi - lo) * (finishing ? 0.8 : 0.45)) * f;
   let feed = finishing ? Math.min(0.12, tool.nose * 0.25) : Math.min(0.3, tool.nose * 0.32);
   if (tool.op === 'groove' || tool.op === 'part') feed = 0.05;

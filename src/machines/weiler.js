@@ -73,6 +73,7 @@ export function praktikant(kit, spec) {
     b.mat(MAT.satin).cyl(-8, 2, 62, 48, 2);
   }));
   const Z = 180.5;
+  m.ctrl('plate', R, [-318, -72, 176], [-32, 44, 182], 'plate'); m.ctrl('plate', R, [-268, -258, 176], [-46, -82, 182], 'plate');
   m.addKnob('g14', -112, -14, Z, ['1', '2', '3', '4']); m.addKnob('gwv', -62, -14, Z, ['W', 'V'], { span: 180 });
   m.addKnob('cd', -214, -128, Z, ['C', 'D'], { span: 180 }); m.addKnob('feedDir', -98, -128, Z, ['←', '→'], { span: 180, kind: 'toggle' });
   m.addKnob('eh', -214, -212, Z, ['E', 'F', 'G', 'H']); m.addKnob('km', -98, -212, Z, ['K', 'L', 'M']);
@@ -157,6 +158,7 @@ export function commodor(kit, spec) {
     b.mat(MAT.satin).cyl(-8, 2, 78, 48, 2);
   }));
   const F = 214;
+  m.ctrl('plate', R, [-490, -240, F + 10], [-340, -132, F + 16], 'plate'); m.ctrl('plate', R, [-300, -ch - 116, F - 2], [-18, -ch + 40, F + 3], 'plate');
   m.addKnob('k13', -290 + 14, 6 - 12, F + 1, ['1', '2', '3'], { r: 19 });
   m.addLever('abc', R, -176, -30, F + 26, [0.6, 0, -0.6], { len: 92, hub: 26, ball: 12, tilt: 0.35 });
   m.addKnob('ae', -256, -ch - 80, F + 2, ['A', 'B', 'C', 'D', 'E']); m.addKnob('n18', -96, -ch - 80, F + 2, ['1', '2', '3', '4', '5', '6', '7', '8'], { r: 23 }); m.addKnob('feedDir', -86, -ch - 14, F + 2, ['←', '→'], { r: 18, span: 180, kind: 'toggle' });

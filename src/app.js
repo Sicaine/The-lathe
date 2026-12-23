@@ -9,7 +9,7 @@ import { buildMachine, fits, spec } from './machines/index.js';
 import { Kit } from './machines/parts.js';
 import { Lathe } from './sim/lathe.js';
 import { MATERIALS, STANDARD_STOCK } from './sim/materials.js';
-import { DEFAULT_TOOLS, GRADES, makeTool, recommend, rpmFor, tipOffset } from './sim/tools.js';
+import { DEFAULT_TOOLS, GRADES, makeTool, tipOffset } from './sim/tools.js';
 import { Workpiece } from './sim/workpiece.js';
 import { Coach } from './training/coach.js';
 import { Trainer } from './training/trainer.js';
@@ -197,10 +197,6 @@ export class App extends Emitter {
   }
   mountTail(type, d) { const q = type ? this.tailTool(type, d) : null, ok = this.lathe.setTailTool(q); if (ok) { this.lathe.tail.inHole = 0; this.clearance(); } return ok; }
   get workMaterial() { return MATERIALS[this.lathe?.wp?.part.material ?? this.hand?.material ?? this.trainer.activeSpec?.stock.material ?? 's235']; }
-  targetRpm(type, d, finish) {
-    const tool = type === 'drill' ? this.tailTool('drill', d) : this.lathe.tool?.type === type ? this.lathe.tool : this.tools.find((q) => q.type === type);
-    return Math.min(rpmFor(recommend(tool, this.workMaterial, finish, this.lathe.spec).vc, d), this.lathe.spec.selectors.length ? this.maxRpm : 1e4);
-  }
   get maxRpm() {
     const s = this.lathe.spec; if (s._max) return s._max; let best = 0;
     const walk = (i, sel) => { const g = s.selectors.filter((q) => q.group === 'speed'); if (i === g.length) { const r = s.rpm(sel); best = Math.max(best, r.max ?? r); return; } g[i].positions.forEach((_, v) => walk(i + 1, { ...sel, [g[i].id]: v })); };
