@@ -16,17 +16,10 @@ import { Trainer } from './training/trainer.js';
 import { OrbitCamera } from './world/camera.js';
 import { Chips } from './world/chips.js';
 import { DroScreen } from './world/dro.js';
-import { PLACES, ROOM, Workshop } from './world/workshop.js';
+import { stationView } from './world/views.js';
+import { ROOM, Workshop } from './world/workshop.js';
 
 const T = M4.translate, BENCH_TOP = 970, BIN_SHOWN = 6;
-/** Closer camera places for a bench lathe: [eye, target]. */
-const SMALL = {
-  machine: (H) => [[330, H + 400, 1080], [130, H - 60, 0]],
-  work: (H, end) => [[end + 78, H + 185, 175], [Math.max(76, end - 14), H - 4, 5]],
-  head: (H) => [[-150, H + 90, 520], [-90, H - 20, 40]],
-  drive: (H) => [[-690, H + 85, 90], [-140, H + 6, -70]],
-  tail: (H, end, L) => [[(end + L.tail.z) / 2 + 170, H + 200, 540], [(end + L.tail.z) / 2 + 55, H - 15, 0]],
-};
 
 /**
  * Owns the scene, the machine and everything the trainee carries around.
@@ -160,7 +153,7 @@ export class App extends Emitter {
       const s = w.part.stock, R = s.d * (s.shape === 'round' ? 0.5 : 0.75), [tz, tx] = L.tip();
       if (!L.tool || tz - over > L.jawFace + 3) L.place(L.car - over, L.cross + Math.max(0, R + 6 - tx));
     }
-    if (T.locked) L.lockTail(false); L.moveTail(z); this.wake(1);
+    if (T.locked) L.lockTail(false); L.moveTail(z); this.#follow(); this.wake(1);
   }
   /** Move slides back so that nothing starts inside the work. */
   clearance() {
@@ -195,7 +188,9 @@ export class App extends Emitter {
     const k = `${type}${d ?? ''}`; let q = this.tailTools.get(k);
     if (!q || q.broken) { q = makeTool(type, d ? { d } : {}); this.tailTools.set(k, q); } return q;
   }
-  mountTail(type, d) { const q = type ? this.tailTool(type, d) : null, ok = this.lathe.setTailTool(q); if (ok) { this.lathe.tail.inHole = 0; this.clearance(); } return ok; }
+  mountTail(type, d) { const q = type ? this.tailTool(type, d) : null, ok = this.lathe.setTailTool(q); if (ok) { this.lathe.tail.inHole = 0; this.clearance(); this.#follow(); } return ok; }
+  /** The tailstock view depends on the tool in the quill. */
+  #follow() { if (this.station === 'tail') this.goto('tail'); }
   get workMaterial() { return MATERIALS[this.lathe?.wp?.part.material ?? this.hand?.material ?? this.trainer.activeSpec?.stock.material ?? 's235']; }
   targetRpm(type, d, finish) {
     const tool = type === 'drill' ? this.tailTool('drill', d) : this.lathe.tool?.type === type ? this.lathe.tool : this.tools.find((q) => q.type === type);
@@ -210,22 +205,8 @@ export class App extends Emitter {
   // --- camera ----------------------------------------------------------------
 
   goto(name, now) {
-    const H = this.lathe.spec.axisHeight, L = this.lathe, w = L.wp, end = w ? w.z0 + w.part.extent()[1] : 170, c = this.cam, tb = this.model.wheels;
-    const small = L.spec.centerHeight < 100, P = (small ? SMALL[name]?.(H, end, L) : null) ?? {
-      machine: [[620, H + 760, 2350], [300, H - 110, 0]],
-      work: [[end + 125, H + 300, 275], [Math.max(120, end - 20), H - 4, 8]],
-      head: [[-150, H + 130, 1500], [-150, H - 90, 100]],
-      drive: [[-1500, H + 130, 380], [-380, H - 100, 0]],
-      apron: [[L.car + 80, H + 200, 1150], [L.car + 20, H - 120, 180]],
-      tail: [[(w ? end + L.tail.z : L.tail.z * 2) / 2 + 260, H + 330, 900], [(w ? end + L.tail.z + 60 : L.tail.z * 2) / 2, H - 20, 0]],
-      above: [[end - 10, H + 760, 90], [end - 10, H, 10]],
-      rack: [[PLACES.rack[0] + 250, 1450, 1100], [PLACES.rack[0], 1000, PLACES.rack[2]]],
-      cabinet: [[PLACES.cabinet[0] - 200, 1750, 700], [PLACES.cabinet[0], 1250, PLACES.cabinet[2]]],
-      bench: [[PLACES.bench[0] - 620, 1500, PLACES.bench[2] - 60], [PLACES.bench[0] - 30, 975, PLACES.bench[2] - 90]],
-      bin: [[PLACES.bench[0] - 950, 1620, PLACES.bench[2] + 860], [PLACES.bench[0], 930, PLACES.bench[2] + 860]],
-    }[name] ?? null;
-    if (!P || !tb) return;
-    this.station = name; c.look(...P, now); this.wake(2); this.emit('station', name);
+    const P = stationView(name, this.lathe); if (!P) return;
+    this.station = name; this.cam.look(...P, now); this.wake(2); this.emit('station', name);
   }
 
   // --- frame -----------------------------------------------------------------

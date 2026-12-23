@@ -1,13 +1,15 @@
 import { setLanguage, t } from '../i18n/index.js';
-import { centre, toScreen } from '../world/picker.js';
+import { controlsOf, nameOf } from '../machines/tour.js';
+import { centre, shown, toScreen } from '../world/picker.js';
+import { homeOf } from '../world/views.js';
 import { Live, btn, h, icon, rich } from './dom.js';
+import { closest } from './free.js';
 import { Handbook } from './handbook.js';
 import { console_, monitor, topBar } from './hud.js';
 import { SHEETS } from './sheets.js';
 
 const REFRESH = new Set(['load', 'unload', 'tool', 'tailTool', 'toolBreak', 'toolWorn', 'clamp', 'parted', 'recovered', 'supported']);
 const DRIVE = new Set(['cover', 'quadrant', 'wheel', 'tension', 'belt']);
-const ALIAS = { speed: 'g', feedgear: 'f' };
 
 /** Page layout around the 3D view: panels, side sheet, messages and dialogs. */
 export class UI {
@@ -16,7 +18,7 @@ export class UI {
     app.on('lathe', (e) => this.#lathe(e));
     app.on('parts', () => this.refresh()); app.on('delivery', () => this.toast(t('order.here'), 'ok'));
     app.on('accident', (e) => this.accident(e.type));
-    app.on('station', (s) => { if (!['work', 'above', 'machine'].includes(s) && this.name === 'center') this.close(); });
+    app.on('station', (s) => { this.target = null; if (!['work', 'above', 'machine'].includes(s) && this.name === 'center') this.close(); });
     app.trainer.on('step', () => { app.sound.ding(); }); app.trainer.on('open', () => this.refresh());
     app.trainer.on('delivered', (r) => this.toast(t(r.ok ? 'bin.good' : 'bin.bad'), r.ok ? 'ok' : 'warn'));
   }
@@ -73,15 +75,31 @@ export class UI {
   }
 
   // --- pointing at controls -------------------------------------------------
+  /** Go to the best place for a control and mark it there. */
+  point(id) { const c = this.#controls(id)[0]; if (c) this.app.goto(homeOf(c.id)); this.highlight(id); }
+  #controls(id) { return controlsOf(id, this.app.lathe.spec, this.app.allControls).filter((c) => shown(c.node)); }
+  /** Panels over the picture, as [x0, y0, x1, y1] in its pixels. */
+  #blocks() {
+    const o = this.view.getBoundingClientRect();
+    return [...this.view.querySelectorAll('.monitor,.dro,.coach,.toast,.sheet,.bookopen')].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]);
+  }
+  /** Mark a control. The camera moves when it is not in plain view from here. */
   highlight(id) {
-    const s = this.app.lathe.spec, k = ALIAS[id] ? s.selectors.find((q) => q.group === (id === 'speed' ? 'speed' : 'feed')).id : id === 'halfNut' && s.fixedNut ? 'feed' : id;
-    this.target = this.app.control(k) ?? this.app.control('cover'); this.until = performance.now() + 9000; this.ring.firstChild.textContent = t(`ctl.${id}`) === `ctl.${id}` ? '' : t(`ctl.${id}`);
+    const app = this.app, list = this.#controls(id), cv = app.canvas; this.target = null;
+    if (list.length && cv.clientWidth) {
+      const home = homeOf(list[0].id), look = () => closest(app.cam, list, cv.clientWidth, cv.clientHeight, this.#blocks()); let b = look();
+      if (!b || b.off || ![home, 'machine'].includes(app.station)) { app.goto(home); b = look(); }
+      if (b?.off) app.cam.bring(centre(b.c), b.to, cv.clientWidth / cv.clientHeight);
+      this.target = b?.c ?? null; this.until = performance.now() + 9000;
+      const key = `ctl.${nameOf(id, app.lathe.spec)}`; this.ring.firstChild.textContent = t(key) === key ? '' : t(key);
+    }
     document.querySelectorAll('.glow').forEach((e) => e.classList.remove('glow')); for (const e of document.querySelectorAll(`[data-ctl="${id}"],.w-${id}`)) { e.classList.add('glow'); setTimeout(() => e.classList.remove('glow'), 9000); }
-    this.app.wake(1);
+    app.wake(1);
   }
   frame(now) {
     this.live?.tick(); for (const l of this.lives) l.tick();
-    const on = this.target && now < this.until, r = this.ring; if (r.hidden === on) r.hidden = !on;
-    if (on) { const p = toScreen(this.app.r.vp, centre(this.target), this.app.canvas.clientWidth, this.app.canvas.clientHeight); if (p) r.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`; }
+    const cv = this.app.canvas, w = cv.clientWidth, h = cv.clientHeight, p = this.target && now < this.until ? toScreen(this.app.r.vp, centre(this.target), w, h) : null;
+    const on = !!p && p[0] > 0 && p[0] < w && p[1] > 0 && p[1] < h, r = this.ring; if (r.hidden === on) r.hidden = !on;
+    if (on) r.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`;
   }
 }

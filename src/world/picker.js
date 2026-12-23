@@ -12,7 +12,8 @@ function hitBox(ray, node, lo, hi) {
   return t0;
 }
 const volume = (c) => (c.hi[0] - c.lo[0]) * (c.hi[1] - c.lo[1]) * (c.hi[2] - c.lo[2]);
-const shown = (n) => { for (let q = n; q; q = q.parent) if (!q.visible) return false; return true; };
+/** Is the node drawn, with everything it hangs on? */
+export const shown = (n) => { for (let q = n; q; q = q.parent) if (!q.visible) return false; return true; };
 
 /** Closest control under the ray. Small parts win over the big ones behind. */
 export function pick(ray, controls) {

@@ -49,7 +49,7 @@ self-hosted Linux runner.
 | `src/training` | Drawings, inspection, course, instructor hints, handbook texts |
 | `src/ui` | Panels, sheets and input |
 | `src/i18n` | Labels per language |
-| `tests` | Physics, inspection, translations, and a scripted operator that makes every part of the course |
+| `tests` | Physics, inspection, translations, views, and a scripted operator that makes every part of the course |
 
 The workpiece is a map of radii: 72 lines around the bar, one cell every
 0.025 mm along it. The tool profile is cut into that map, and the chip section
@@ -70,6 +70,10 @@ the mouse (`place` and `slide` in `src/sim/lathe.js`).
 2. Add a model builder and register it in `src/machines/index.js`.
 3. Add its line `machine.<id>` to the language files. A line
    `note.<id>.<chapter>` shows what is different on this machine in a chapter.
+
+The machine tour of the handbook builds its list from this data and the controls
+of the model (`src/machines/tour.js`). `tests/views.test.mjs` checks that every
+part of it can be seen.
 
 Optional fields for small machines: `fixedNut` (no half nut, the lead screw
 coupling drives feed and threads), `oil` (hand oiling, no coolant pump),
