@@ -82,8 +82,11 @@ export function monitor(app, ui) {
   const tempT = () => (L().tail.drilling ? L().tail.tool?.temp : L().tool?.temp) ?? 20;
   const partT = () => { const w = L().wp; return w ? w.part.tempAt(Math.max(1, (w.part.extent()[1] + L().clampZ) / 2)) : 20; };
   const rec = () => { const w = L().wp, q = L().tool; if (!w || !q) return ''; const r = recommend(q, w.part.mat, false, L().spec); return t('mon.rec', { vc: Math.round(r.vc), f: num(feedFor(r, L().spec, Math.min(app.maxRpm, rpmFor(r.vc, Math.max(4, w.part.stock.d)))), 2) }); };
+  // one line until the spindle turns, unless it is held open
+  const more = h('button.more', { type: 'button', title: t('mon.more'), 'aria-label': t('mon.more'), onclick: () => { app.settings.monitor = !app.settings.monitor; app.saveSettings(); } }, icon('down'));
+  live.watch(() => !!app.settings.monitor, (v) => more.setAttribute('aria-expanded', String(v)));
   const el = h('aside.monitor', { 'aria-label': t('mon') },
-    h('div.warp', h('span', t('warp')), live.seg([[1, '1×'], [4, '4×'], [10, '10×']], () => L().warp, (v) => { L().warp = v; })),
+    h('div.warp', more, h('span', t('warp')), live.seg([[1, '1×'], [4, '4×'], [10, '10×']], () => L().warp, (v) => { L().warp = v; })),
     row('vc', 'm/min', () => (on() ? num(L().cut.vc, 0) : '–')), row('f', 'mm', () => (on() ? num(L().cut.feed, 2) : '–')), row('ap', 'mm', () => (on() ? num(L().cut.depth, 2) : '–')),
     row('p', 'kW', () => num(L().cut.power, 2), () => L().load, () => L().load > 0.9),
     row('edge', '°C', () => num(tempT(), 0), () => (L().tool ? tempT() / app.grade(L().tool).maxTemp : 0), () => L().tool && !L().tail.drilling && tempT() > app.grade(L().tool).maxTemp * 0.95),
@@ -91,6 +94,7 @@ export function monitor(app, ui) {
     row('ra', 'µm', () => (on() ? num(L().cut.ra, 1) : '–')),
     row('wear', '%', () => (L().tool ? num(L().tool.wear * 100, 0) : '–'), () => L().tool?.wear ?? 0, () => L().tool?.wear > 0.7),
     live.text('p.rec', rec));
+  live.cls(el, 'small', () => !app.settings.monitor && !L().spinning && !on());
   const dro = h('div.dros', { 'data-ctl': 'dro', title: L().spec.dro ? undefined : t('dro.aid') }, droRow(app, live, 'x'), droRow(app, live, 'z'));
   const hint = h('div.coach', { role: 'status', 'aria-live': 'polite' });
   live.watch(() => app.coach.current?.id ?? '', (id) => { hint.className = `coach ${id ? `on ${app.coach.current.level}` : ''}`; if (id) hint.replaceChildren(h('b', t(`coach.${id}`)), h('span', t(`coach.${id}.t`, app.coach.vars()))); });
