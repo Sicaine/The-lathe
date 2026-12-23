@@ -194,3 +194,53 @@ test('free sliding stops at the work and keeps the scale rings right', () => {
   assert.ok(m.slide('x', 30)); assert.ok(m.slide('z', -20));
   m.setLever(1); run(m, 1); const at = m.car; assert.equal(m.slide('z', 50), false); assert.equal(m.car, at);
 });
+
+/** Heat in the part above room temperature (J), from its real shape. */
+function heatIn(part) {
+  let q = 0;
+  for (let i = 0; i < part.n; i++) for (let t = 0; t < 72; t++) {
+    const p = (t * part.n + i) * 2;
+    q += (part.R[p] ** 2 - part.R[p + 1] ** 2) * (part.tempAt((i + 0.5) * part.dz) - 20);
+  }
+  return (q * Math.PI * part.dz * part.mat.rho * part.mat.cp) / 72 / 1000;
+}
+
+test('the part never gets more heat than the cut has energy', () => {
+  const jobs = {
+    turning: { x: 14, z: 1, axis: 'z', s: 12 },
+    facing: { x: 16, z: -0.7, axis: 'x', s: 12 },
+    'facing off centre': { x: 17, z: -0.7, axis: 'x', s: 12, ex: 1 },
+    parting: { x: 16, z: -20, axis: 'x', s: 25, tool: 'part' },
+    drilling: { s: 12 },
+  };
+  for (const [name, j] of Object.entries(jobs)) {
+    const { m, part } = setup({ mat: 's235', l: 80, out: 40, tool: j.tool }), end = m.wp.z0 + part.extent()[1];
+    if (j.ex) part.setup = { ex: j.ex, ey: 0, tx: 0, ty: 0 };
+    if (j.axis) place(m, end + j.z, j.x);
+    else { m.sel.g14 = 1; m.cross = 100; m.setTailTool(makeTool('drill', { d: 10 })); m.car = 60; m.moveTail(end + 192); m.lockTail(true); }
+    let piece = null, work = 0, hot = 20; m.on('parted', (e) => { piece = e.part; });
+    m.setLever(1); run(m, 2); if (j.axis) m.setFeed(j.axis);
+    for (let i = 0; i < j.s * 60 && !piece; i++) {
+      if (!j.axis) m.jog('quill', 0.02);
+      m.advance(1 / 60);
+      work += (m.cut.power * 1000) / 60; hot = Math.max(hot, ...part.temps);
+    }
+    assert.equal(m.accident, null, name); assert.ok(!m.tool.broken && !m.tail.tool?.broken, name);
+    if (!j.axis) work = (m.stats.removed * 1780 * (1.2 / (m.rpm / 60) / 2) ** -0.17) / 1000; // chip volume x specific force, two lips
+    const q = heatIn(part) + (piece ? heatIn(piece) : 0);
+    console.log(`# ${name}: ${work.toFixed(0)} J cut, ${q.toFixed(0)} J in the part, hottest ${hot.toFixed(0)} °C`);
+    assert.ok(work > 300, `${name}: ${work} J`);
+    assert.ok(q > work * 0.05 && q < work * 0.4, `${name}: ${q} of ${work} J`);
+  }
+});
+
+test('heat flows through a stepped bar without loss or gain', () => {
+  const part = new Workpiece({ material: 's235', d: 40, l: 80, seed: 0.4 });
+  for (let t = 0; t < 72; t++) for (let i = 0; i < part.n; i++) if (i * part.dz > 40) part.R[(t * part.n + i) * 2] = Math.min(part.R[(t * part.n + i) * 2], i * part.dz > 79.9 ? 0 : 5);
+  part.mark(0, part.n);
+  part.heat(75, 500); const before = heatIn(part);
+  assert.ok(Math.abs(before - 500) < 10, `${before} J`);
+  for (let i = 0; i < 3600; i++) part.conduct(1 / 60);
+  assert.ok(Math.abs(heatIn(part) - before) < 2, `${before} -> ${heatIn(part)} J`);
+  assert.ok(part.tempAt(75) > part.tempAt(5) && part.tempAt(5) > 20);
+});

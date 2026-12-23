@@ -695,9 +695,7 @@ export class Lathe extends Emitter {
     tool.temp = damp(tool.temp, 20 + dT, 2.2, dt);
     c.temp = tool.temp; c.chipTemp = 20 + dT * 0.7;
     const share = 0.12 + 0.25 / (1 + vc / 30);
-    const node = clamp(Math.floor(((to[0] - z0) / part.length) * 48), 0, 47);
-    const slab = Math.max(0.5, (Math.PI * r * r * part.length) / 48) * (mat.rho / 1000) * mat.cp; // J/K
-    part.temps[node] += Math.min(60, (power * 1000 * dt * share) / slab);
+    part.heat(to[0] - z0, (kc * res.vol * share) / 1000); // N/mm² x mm³ = mJ
 
     // Tool life after Taylor, plus sudden death when the edge loses hardness.
     const vMax = mat.vc[tool.grade][1] * (tool.op === 'part' || tool.op === 'groove' ? 0.7 : 1);
@@ -897,8 +895,7 @@ export class Lathe extends Emitter {
     this.stats.removed += res.vol;
     const vMax = mat.vc[tool.grade][1];
     tool.wear = Math.min(1, tool.wear + dt / clamp(900 * (vMax / Math.max(1, vc)) ** 6 / mat.abrasion, 2, 40000) + (tool.temp > GRADES[tool.grade].maxTemp ? dt * 0.4 : 0));
-    const slab = Math.max(1, (Math.PI * 100 * part.length) / 48) * (mat.rho / 1000) * mat.cp;
-    part.temps[clamp(Math.floor(((this.tailTip - z0) / part.length) * 48), 0, 47)] += Math.min(20, (c.power * 1000 * dt * 0.35) / slab);
+    part.heat(this.tailTip - z0, (kc * res.vol * 0.35) / 1000);
     if (pack > 0.2 && !t.warned) { t.warned = true; this.emit('drillPacked', {}); }
     if (pack <= 0) t.warned = false;
     if (tool.op === 'ream' && res.depth > 0.35) { this.breakTailTool('reamAllowance'); return; }
@@ -936,19 +933,9 @@ export class Lathe extends Emitter {
     const { part } = wp, mat = part.mat, T = part.temps, m = T.length;
     const seg = part.length / m;
     const r = part.stock.d / 2;
-    const a = mat.k / (mat.rho * mat.cp); // mm²/s
-    const n = Math.max(1, Math.ceil((a * dt) / (seg * seg) / 0.4));
-    const q = (a * (dt / n)) / (seg * seg);
     const hConv = (this.coolant ? 2400 : 18 + Math.abs(this.rpm) * 0.03) / 1e6; // W/mm²K
     const cool = 1 - Math.exp((-hConv * 2 * dt) / (r * (mat.rho / 1000) * mat.cp));
-    for (let s = 0; s < n; s++) {
-      let prev = T[0];
-      for (let i = 0; i < m; i++) {
-        const cur = T[i], next = i < m - 1 ? T[i + 1] : cur;
-        T[i] = cur + q * (prev - 2 * cur + next);
-        prev = cur;
-      }
-    }
+    part.conduct(dt);
     const jaw = this.jawFace - wp.z0;
     for (let i = 0; i < m; i++) {
       T[i] -= (T[i] - 20) * cool;
