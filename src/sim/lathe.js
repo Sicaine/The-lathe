@@ -28,7 +28,7 @@ export class Lathe extends Emitter {
     this.stallTime = 0;
 
     const { travel } = spec;
-    this.car = Math.min(300, travel.z[1]); this.cross = Math.min(90, travel.x[1]); this.comp = 20; this.compAngle = 0;
+    this.car = Math.min(spec.chuck.body + spec.chuck.jaw + 170, travel.z[1]); this.cross = Math.min(90, travel.x[1]); this.comp = 20; this.compAngle = 0;
     this.pending = { z: 0, x: 0, comp: 0, quill: 0 };
     this.dial = { z: 0, x: 0, comp: 0, quill: 0 }; // handwheel travel, unwrapped
     this.zero = { z: 0, x: 0, comp: 0, quill: 0 }; // scale ring settings
@@ -210,6 +210,29 @@ export class Lathe extends Emitter {
     if ((axis === 'z' && (this.feedAxis === 'z' || this.halfNut)) || (axis === 'x' && this.feedAxis === 'x')) return; // wheel is disengaged
     if (axis === 'z' && this.locked.z) { this.emit('blocked', { id: 'carriageLocked' }); return; }
     this.pending[axis] = clamp(this.pending[axis] + mm, -60, 60);
+  }
+
+  // --- shortcuts of the simulation, a real machine has none of them ---------
+
+  /** Put the slides somewhere at once. The scale rings follow. */
+  place(car, cross = this.cross) {
+    const { travel } = this.spec, z = clamp(car, travel.z[0], travel.z[1]), x = clamp(cross, travel.x[0], travel.x[1]);
+    this.dial.z += z - this.car; this.dial.x -= x - this.cross; this.car = z; this.cross = x;
+    this.pending.z = this.pending.x = 0;
+  }
+  get canSlide() { return !this.spinning && !this.lever && !this.feedAxis && !this.halfNut && !this.accident; }
+  /** Push a slide by `mm` without its wheel. Stops where the tool touches. */
+  slide(axis, mm) {
+    if (!this.canSlide) return false;
+    const n = Math.ceil(Math.abs(mm)), room = this.tail.z - this.gap + 5; let free = true;
+    for (let i = 0; i < n && free; i++) {
+      const from = this.tip(), saved = [this.car, this.cross, this.comp], dial = { ...this.dial };
+      if (axis === 'z') this.place(Math.min(this.car + mm / n, Math.max(room, this.car)), this.cross); else this.place(this.car, this.cross + mm / n);
+      const at = axis === 'z' ? this.car : this.cross;
+      this.#cutting(from, this.tip(), 0, 0, saved);
+      if ((axis === 'z' ? this.car : this.cross) !== at) { this.dial = dial; free = false; }
+    }
+    return free;
   }
 
   setTool(tool) {
@@ -881,7 +904,7 @@ export class Lathe extends Emitter {
   recover() {
     this.accident = null; this.rpm = 0; this.lever = 0; this.halfNut = false; this.feedAxis = null;
     this.chuckKey = false; this.load = 0;
-    this.cross = Math.max(this.cross, 60); this.car = Math.max(this.car, Math.min(260, this.spec.travel.z[1]));
+    this.cross = Math.max(this.cross, 60); this.car = Math.max(this.car, Math.min(this.jawFace + 140, this.spec.travel.z[1]));
     this.cut = this.#idleCut();
     this.emit('recovered', {});
   }

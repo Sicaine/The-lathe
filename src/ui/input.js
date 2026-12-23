@@ -8,7 +8,17 @@ const TAU = Math.PI * 2, SHEET = { chuck: 'chuck', toolpost: 'tools', compAngle:
 /** Mouse, touch and keyboard on the 3D view. */
 export function bindInput(app, ui, cv) {
   const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, r.width, r.height]; };
-  const find = (e) => (app.playing ? pick(app.r.ray(...at(e)), app.allControls) : null);
+  const free = () => app.settings.freeMove, FREE = new Set(['carMove', 'toolpost', 'compAngle']);
+  const find = (e) => (app.playing ? pick(app.r.ray(...at(e)), free() ? app.allControls : app.allControls.filter((c) => c.id !== 'carMove')) : null);
+  /** Where the mouse points at the height of the spindle, [along, across]. */
+  const ground = (e) => { const r = app.r.ray(...at(e)), k = (L().spec.axisHeight - r.o[1]) / r.d[1]; return r.d[1] < -0.05 && k > 0 ? [r.o[0] + r.d[0] * k, r.o[2] + r.d[2] * k] : null; };
+  /** Free moving: the slide follows the mouse along the bed or across it. */
+  function push(e) {
+    const f = drag.free, g = ground(e), m = L(); if (!g || drag.moved < 5 || f.off) return;
+    const d = [g[0] - f.at[0], g[1] - f.at[1]];
+    if (!f.axis) { if (!m.canSlide) { f.off = true; m.emit('blocked', { id: 'slideStill' }); return; } f.axis = Math.abs(d[0]) >= Math.abs(d[1]) ? 'z' : 'x'; }
+    m.slide(f.axis, f.axis === 'z' ? f.car + d[0] - m.car : f.cross + d[1] - m.cross); app.wake();
+  }
   const pointers = new Map(); let drag = null, hover = null, pinch = 0;
   const L = () => app.lathe;
 
@@ -35,6 +45,7 @@ export function bindInput(app, ui, cv) {
     if (pointers.size === 2) { drag = { cam: true }; pinch = span(); return; }
     const c = e.button === 0 || e.button === 2 ? find(e) : null;
     drag = { c, x: e.clientX, y: e.clientY, moved: 0, button: e.button, shift: e.shiftKey, a: c?.kind === 'wheel' ? angle(e, c) : 0, cam: !c || !['wheel', 'slide', 'pot'].includes(c.kind) };
+    if (free() && FREE.has(c?.id) && e.button === 0) { const g = ground(e); if (g) drag.free = { at: g, car: L().car, cross: L().cross }; }
   });
   const span = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
   cv.addEventListener('pointermove', (e) => {
@@ -44,6 +55,8 @@ export function bindInput(app, ui, cv) {
     if (pointers.size === 2) { const s = span(); app.cam.zoom(pinch / Math.max(20, s)); pinch = s; app.cam.pan(dx * 0.5, dy * 0.5); app.wake(); return; }
     drag.moved += Math.hypot(dx, dy); const c = drag.c;
     if (c?.kind === 'wheel') { const a = angle(e, c); let d = a - drag.a; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; drag.a = a; L().jog(c.axis, (c.axis === 'x' ? -1 : 1) * (d / TAU) * L().spec.dial[c.axis] * (e.shiftKey ? 0.1 : 1)); return; }
+    if (drag.free) { push(e); return; }
+    if (c?.id === 'carMove') return;
     if (c?.kind === 'slide') { if (Math.abs(dx)) L().moveTail(L().tail.z + dx * app.cam.dist * 0.0009); app.wake(); return; }
     if (c?.kind === 'pot') { L().setPot(L().pot + (dx - dy) * 0.004); return; }
     if (drag.moved > 5) { if (drag.button === 2 || drag.button === 1 || e.ctrlKey) app.cam.pan(dx, dy); else app.cam.orbit(dx, dy); app.wake(); }
@@ -65,7 +78,7 @@ export function bindInput(app, ui, cv) {
   /** Name and state of the control under the mouse. */
   function show(c, e) {
     if (!ui.tip) return; // the start page has no panels yet
-    const id = c?.id; cv.style.cursor = c ? (c.kind === 'wheel' ? 'grab' : 'pointer') : ''; if (id !== hover) { hover = id; ui.tip.hidden = !c; if (c) { const s = L().spec.selectors.find((q) => q.id === id), name = s ? t(`ctl.${s.group === 'speed' ? 'speed' : 'feedgear'}`) : t(`ctl.${id === 'estop2' ? 'estop' : id}`); ui.tip.replaceChildren(h2(name), document.createTextNode(s ? ` ${s.positions[L().sel[id]]} · ${t('tip.selector')}` : c.kind === 'wheel' ? ` ${t('tip.wheel')}` : '')); } }
+    const id = c?.id; cv.style.cursor = c ? (c.kind === 'wheel' || (free() && FREE.has(id)) ? 'grab' : 'pointer') : ''; if (id !== hover) { hover = id; ui.tip.hidden = !c; if (c) { const s = L().spec.selectors.find((q) => q.id === id), name = s ? t(`ctl.${s.group === 'speed' ? 'speed' : 'feedgear'}`) : t(`ctl.${id === 'estop2' ? 'estop' : id}`); ui.tip.replaceChildren(h2(name), document.createTextNode(s ? ` ${s.positions[L().sel[id]]} · ${t('tip.selector')}` : c.kind === 'wheel' ? ` ${t('tip.wheel')}` : free() && FREE.has(id) ? ` ${t('tip.free')}` : '')); } }
     if (c && e) { const [x, y] = at(e); ui.tip.style.transform = `translate(${Math.round(x + 14)}px,${Math.round(y + 16)}px)`; }
   }
   const h2 = (s) => { const b = document.createElement('b'); b.textContent = s; return b; };

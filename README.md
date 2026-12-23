@@ -54,6 +54,10 @@ reads the same map, so what you see is what gets measured.
 Lengths are in millimetres. `x` points from the spindle nose to the tailstock,
 `y` up, `z` to the operator.
 
+Shortcuts that a real lathe does not have are marked as such on the screen: the
+carriage starts next to a newly clamped bar, and an option lets you drag it with
+the mouse (`place` and `slide` in `src/sim/lathe.js`).
+
 ### Add a machine
 
 1. Add an entry to `SPECS` in `src/machines/specs.js`: sizes, gear selectors and

@@ -130,7 +130,7 @@ export function tail(app, ui, live) {
   const need = app.trainer.nextStep?.k?.startsWith('tail.') ? app.trainer.nextStep : null, ds = TOOL_TYPES[kind].d;
   const d = ds ? (ui.state.tailD?.[kind] ?? (cur?.type === kind ? cur.d : ds[Math.floor(ds.length / 2)])) : undefined;
   const depth = () => (T.tool && L.wp ? Math.max(0, L.wp.z0 + L.wp.part.extent()[1] - L.tailTip) : 0), gap = () => (T.tool && L.wp ? L.tailTip - L.wp.z0 - L.wp.part.extent()[1] : 0);
-  const near = () => { if (!w || !T.tool) return; if (T.locked) L.lockTail(false); L.moveTail(w.z0 + w.part.extent()[1] + T.tool.reach + T.quill + (L.openDepth() > 5 ? 0 : 4) - L.openDepth()); app.wake(1); };
+  const near = () => app.tailNear();
   const rec = ds && recommend(app.tailTool(kind, d), app.workMaterial, false, L.spec), n = rec && Math.round(Math.min(app.maxRpm, rpmFor(rec.vc, d)) / 10) * 10;
   return [note('tail.intro'), live.seg(['liveCenter', 'centerDrill', 'drill', 'reamer'].map((k) => [k, t(`tail.${k}`)]), () => kind, (v) => { ui.state.tail = v; ui.refresh(); }, 'wrap two'), h('p.note', t(`tail.${kind}.t`)),
     ds && field(t('tail.d'), h('select', { onchange: (e) => { (ui.state.tailD ??= {})[kind] = +e.target.value; ui.refresh(); } }, ds.map((v) => h('option', { value: String(v), selected: v === d }, `Ø ${num(v, v % 1 ? 2 : 0)}`)))),
@@ -209,7 +209,7 @@ export function help() {
 export function settings(app, ui, live) {
   const s = app.settings, set = (k, v) => { s[k] = v; app.saveSettings(); live.tick(); };
   return [field(t('language'), h('select', { onchange: (e) => ui.language(e.target.value) }, languages().map((l) => h('option', { value: l.id, selected: l.id === lang() }, l.name)))),
-    field(t('quality'), live.seg([['auto', t('quality.auto')], ['high', t('quality.high')], ['low', t('quality.low')]], () => s.quality, (v) => { set('quality', v); app.applyQuality(); })), live.switch(t('coach.on'), () => s.coach, (v) => set('coach', v)),
+    field(t('quality'), live.seg([['auto', t('quality.auto')], ['high', t('quality.high')], ['low', t('quality.low')]], () => s.quality, (v) => { set('quality', v); app.applyQuality(); })), live.switch(t('coach.on'), () => s.coach, (v) => set('coach', v)), live.switch(t('sw.free'), () => s.freeMove, (v) => ui.freeMove(v)), h('p.note', t('free.t')),
     live.text('p.note', () => t('fps', { ms: num(app.stats.ms, 1), w: app.r.w, h: app.r.h, c: app.r.stats.calls })), h('hr'), btn(t('chips.sweep'), () => { const n = app.chips.sweep(); app.wake(); ui.toast(t('chips.swept', { n }), 'ok'); }), h('hr'), btn(t('reset'), () => ui.confirm(t('reset.q'), () => { app.trainer.reset(); ui.refresh(); }), { cls: 'danger' })];
 }
 export const SHEETS = { rack, chuck, center, tools, tail, swivel, measure, bin, help, settings };

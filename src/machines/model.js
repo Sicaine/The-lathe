@@ -132,6 +132,9 @@ export class MachineModel {
     zh.add(zwheel); this.wheels.z = zwheel;
     this.ctrl('z', zh, [-zw - 6, -zw - 6, -16], [zw + 6, zw + 6, 90], 'wheel', { axis: 'z' });
 
+    // the whole carriage, only used by the free moving option
+    this.ctrl('carMove', this.carriage, [-46, -ch - (a ? a.h : 40), -f - 22], [206, sadTop, f + (a ? a.d : 30)], 'slide');
+
     // --- tailstock
     this.tail = P.tailstock(kit, { ch, w: W, quillD: spec.quillD / g, color: s.tailColor, style: s.tailStyle });
     this.root.add(this.tail);

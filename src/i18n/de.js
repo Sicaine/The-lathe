@@ -132,4 +132,13 @@ export default {
   'note.compact-5.e18': 'Stich von Hand ab, mit niedriger Drehzahl und Öl. Spanne so kurz wie möglich.',
   'note.compact-5.e19': '42CrMo4 ist harte Arbeit für 300 W. Schruppe bei 200 1/min, 0,3 bis 0,5 mm tief. Für dieses Teil brauchst du Geduld.',
   'note.compact-5.e20': 'Schruppe bei 200 1/min und nimm leichte Schnitte. Es gibt keine Schlossmutter. Lass die **Kupplung drin**, bis das Gewinde fertig ist: Halte am Ende des Schnitts den Motor an, dreh das Werkzeug heraus, fahr im **Linkslauf** zurück zum Anfang und stell dann neu zu. Nimm 200 1/min.',
+  // Abkürzung der Simulation
+  'sw.free': 'Schlitten per Maus schieben',
+  'free.tag': 'Nur Simulation',
+  'free.t': 'Zieh den Bettschlitten am Bett entlang oder den Planschlitten quer dazu. Geht nur bei stehender Spindel. An einer echten Maschine gibt es das nicht: Dort drehst du die Handräder.',
+  'free.on': '**Nur in der Simulation:** Du kannst den Schlitten jetzt mit der Maus ziehen. An der echten Maschine drehst du das Handrad.',
+  'tip.free': 'ziehen zum Schieben (nur Simulation)',
+  'ctl.carMove': 'Bettschlitten',
+  'ctl.carMove.t': 'Trägt Planschlitten, Oberschlitten und Werkzeug am Bett entlang',
+  'block.slideStill': 'Freies Schieben geht nur bei stehender Spindel und ausgeschaltetem Vorschub.',
 };

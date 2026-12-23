@@ -132,4 +132,13 @@ export default {
   'note.compact-5.e18': 'Part off by hand at low speed with oil. Bring the chuck as close as you can.',
   'note.compact-5.e19': '42CrMo4 is hard work for 300 W. Rough at 200 rpm, 0.3 to 0.5 mm deep. This part takes patience.',
   'note.compact-5.e20': 'Rough at 200 rpm and take light cuts. There is no half nut. Leave the **coupling in** until the thread is finished: at the end of the cut stop the motor, turn the tool out, run the motor in **reverse** back to the start, then set the next depth. Use 200 rpm.',
+  // shortcut of the simulation
+  'sw.free': 'Move carriage by mouse',
+  'free.tag': 'Simulation only',
+  'free.t': 'Drag the carriage along the bed or the cross slide across it. Only when the spindle stands still. A real lathe does not have this: there you turn the handwheels.',
+  'free.on': '**Simulation only:** you can now drag the carriage with the mouse. On a real lathe you turn the handwheel.',
+  'tip.free': 'drag to move (simulation only)',
+  'ctl.carMove': 'Carriage',
+  'ctl.carMove.t': 'Carries cross slide, top slide and tool along the bed',
+  'block.slideStill': 'Free moving works only when the spindle stands still and the feed is off.',
 };

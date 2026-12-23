@@ -44,7 +44,7 @@ export class App extends Emitter {
     this.delivered = []; this.views = new Map(); this.flying = null;
     this.keys = new Set(); this.awake = 2; this.time = 0; this.station = 'machine'; this.playing = false; this.stats = { ms: 16, idle: false };
     this.trainer = new Trainer(this); this.coach = new Coach(this);
-    this.settings = { quality: 'auto', coach: true, muted: false, ...JSON.parse(localStorage.getItem('lathe.settings') ?? '{}') };
+    this.settings = { quality: 'auto', coach: true, muted: false, freeMove: false, ...JSON.parse(localStorage.getItem('lathe.settings') ?? '{}') };
     this.sound.mute(this.settings.muted); this.applyQuality();
     this.shop.setStock(this.stock);
   }
@@ -109,7 +109,7 @@ export class App extends Emitter {
     if (part) { this.flying = { part, v: [260 + Math.random() * 300, 1500, 1900], w: 14, p: [this.lathe.jawFace + 30, 0, 0], a: 0 }; this.items.push(part); this.hand = part; }
     clearTimeout(this.crashTimer); this.crashTimer = setTimeout(() => this.emit('accident', { type }), 1500);
   }
-  recover() { this.flying = null; this.lathe.recover(); this.persist(); this.emit('parts'); this.wake(1); }
+  recover() { this.flying = null; this.lathe.recover(); this.approach(); this.persist(); this.emit('parts'); this.wake(1); }
 
   // --- parts -----------------------------------------------------------------
 
@@ -135,18 +135,34 @@ export class App extends Emitter {
     const L = this.lathe, p = this.hand; if (!p || L.wp || L.spinning) return;
     if (!fits(L.spec, p.stock)) { L.emit('blocked', { id: 'tooBig' }); return; }
     this.items = this.items.filter((q) => q !== p); this.hand = null; this.flying = null;
-    L.steady = null; L.mount(p, out); this.clearance(); this.emit('parts'); this.persist();
+    L.steady = null; L.mount(p, out); this.approach(); this.emit('parts'); this.persist();
   }
   unload(force) {
     const L = this.lathe; if (L.spinning && !force) { L.violate('handsRunning'); return null; }
     if (force) { L.rpm = 0; L.lever = 0; }
     const p = L.unload(); if (p) { this.items.push(p); this.hand = p; this.emit('parts'); this.persist(); } return p;
   }
+  /** Bring the carriage up to the work, the tip just in front of its end. */
+  approach() {
+    const L = this.lathe, w = L.wp; if (!w) return;
+    const s = w.part.stock, end = w.z0 + w.part.extent()[1], R = s.d * (s.shape === 'round' ? 0.5 : 0.75), [z, x] = L.tip(L.tool ?? this.tools[0]);
+    L.place(L.car + end + 8 - z, L.cross + R + 5 - x); this.clearance();
+  }
+  /** Tailstock up to the work. Carriage and tool go out of its way. */
+  tailNear() {
+    const L = this.lathe, T = L.tail, w = L.wp; if (!w || !T.tool) return;
+    const end = w.z0 + w.part.extent()[1], open = L.openDepth(), z = end + T.tool.reach + T.quill + (open > 5 ? 0 : 4) - open, over = L.car + L.gap + 2 - z;
+    if (over > 0 && L.canSlide) {
+      const s = w.part.stock, R = s.d * (s.shape === 'round' ? 0.5 : 0.75), [tz, tx] = L.tip();
+      if (!L.tool || tz - over > L.jawFace + 3) L.place(L.car - over, L.cross + Math.max(0, R + 6 - tx));
+    }
+    if (T.locked) L.lockTail(false); L.moveTail(z); this.wake(1);
+  }
   /** Move slides back so that nothing starts inside the work. */
   clearance() {
     const L = this.lathe, w = L.wp; if (!w) return;
     const end = w.z0 + w.part.extent()[1], [z, x] = L.tip(), R = w.part.stock.d * (w.part.stock.shape === 'round' ? 0.5 : 0.75);
-    if (L.tool && z < end + 4 && x < R + 5) { L.car += end + 12 - z; const x2 = L.tip()[1]; if (x2 < R + 5) L.cross += R + 8 - x2; }
+    if (L.tool && z < end + 4 && x < R + 5) { L.place(L.car + end + 8 - z); const x2 = L.tip()[1]; if (x2 < R + 5) L.place(L.car, L.cross + R + 5 - x2); }
     if (L.tail.tool ? L.tailTip < end + 1 : L.tail.z - L.tail.quill < end + 5) { L.tail.locked = false; L.tail.quill = 0; L.tail.z = Math.min(L.spec.centers + 60, end + (L.tail.tool?.reach ?? 0) + 60); }
     L.car = clamp(L.car, L.spec.travel.z[0], L.spec.travel.z[1]);
     L.tail.z = Math.max(L.tail.z, Math.min(L.spec.centers + 60, L.car + L.gap + 10));
@@ -161,7 +177,7 @@ export class App extends Emitter {
 
   mountTool(tool) {
     const L = this.lathe; if (L.setTool(tool) === false) return false;
-    if (tool) { L.pending = { z: 0, x: 0, comp: 0, quill: 0 }; this.clearance(); }
+    if (tool) { L.pending = { z: 0, x: 0, comp: 0, quill: 0 }; if (L.wp && L.tip()[0] > L.wp.z0 + L.wp.part.extent()[1] + 45) this.approach(); else this.clearance(); }
     this.wake(1); return true;
   }
   /** Change grade, nose, rake, width or bar: that is a new edge. */
@@ -195,7 +211,7 @@ export class App extends Emitter {
       machine: [[620, H + 760, 2350], [300, H - 110, 0]],
       work: [[end + 125, H + 300, 275], [Math.max(120, end - 20), H - 4, 8]],
       head: [[-150, H + 130, 1500], [-150, H - 90, 100]],
-      apron: [[330, H + 200, 1150], [270, H - 120, 180]],
+      apron: [[L.car + 80, H + 200, 1150], [L.car + 20, H - 120, 180]],
       tail: [[(w ? end + L.tail.z : L.tail.z * 2) / 2 + 260, H + 330, 900], [(w ? end + L.tail.z + 60 : L.tail.z * 2) / 2, H - 20, 0]],
       above: [[end - 10, H + 760, 90], [end - 10, H, 10]],
       rack: [[PLACES.rack[0] + 250, 1450, 1100], [PLACES.rack[0], 1000, PLACES.rack[2]]],
@@ -304,7 +320,7 @@ export class App extends Emitter {
     }
     if (s.machine === L.spec.id) { L.sel = { ...L.sel, ...s.sel }; L.pot = s.pot ?? L.pot; L.compAngle = s.compAngle ?? 0; }
     const tool = this.tools.find((q) => q.id === s.tool); if (tool) L.tool = tool;
-    this.clearance(); this.emit('parts'); this.wake(1);
+    this.approach(); this.emit('parts'); this.wake(1);
   }
 }
 
