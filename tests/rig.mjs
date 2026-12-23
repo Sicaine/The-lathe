@@ -103,7 +103,7 @@ class Rig {
   check() { const r = inspect(this.part, this.p); assert.ok(r.ok, r.results.filter((q) => !q.ok).map((q) => `${q.f.t} ${JSON.stringify(q.f)} got ${q.value} ${q.extra ?? ''}`).join('\n')); }
 }
 const SMALL = () => Rig.machine === 'compact-5'; // small motor, short quill
-const R = (id, cut) => new Rig(id, undefined, cut);
+export const R = (id, cut) => new Rig(id, undefined, cut);
 
 export const JOBS = {
   e21: () => R('e21').mount(60).tool('rough').face().od(19, 25, { from: 25 }).tool('groove', { width: 3 }, 20).plunge(25, 16.6, 28).tool('chamfer', {}, 20).chamfer(0, 19, 1.5).tool('thread', {}, 20).thread(0, 23.5, 19, 25.4 / 16),

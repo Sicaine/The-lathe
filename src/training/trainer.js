@@ -17,12 +17,17 @@ export class Trainer extends Emitter {
     this.parts = s.parts ?? {};              // part id -> {good, bad, best}
     this.current = s.current ?? COURSE[0].id;
     this.page = s.page ?? 0;
-    this.steps = {};                         // chapter id -> Set of finished step indexes
-    for (const [k, v] of Object.entries(s.steps ?? {})) this.steps[k] = new Set(v);
+    this.steps = {};                         // chapter id -> Set of finished step indexes, saved by name
+    for (const c of COURSE) if (c.steps && s.steps?.[c.id]) {
+      const old = typeof s.steps[c.id][0] === 'number'; // saved before steps had names: only finished chapters keep their ticks
+      this.steps[c.id] = new Set(c.steps.flatMap((q, i) => ((old ? this.done.has(c.id) : s.steps[c.id].includes(q.key)) ? [i] : [])));
+    }
     this.flags = {};
+    this.recent = [];                        // tool types, last used first
+    app.on('lathe', (e) => { if (e.type === 'tool' && e.tool) this.#toolChanged(e.tool.type); });
   }
   save() {
-    localStorage.setItem(KEY, JSON.stringify({ done: [...this.done], read: [...this.read], quiz: this.quiz, parts: this.parts, current: this.current, page: this.page, steps: Object.fromEntries(Object.entries(this.steps).map(([k, v]) => [k, [...v]])) }));
+    localStorage.setItem(KEY, JSON.stringify({ done: [...this.done], read: [...this.read], quiz: this.quiz, parts: this.parts, current: this.current, page: this.page, steps: Object.fromEntries(Object.entries(this.steps).map(([k, v]) => [k, [...v].map((i) => COURSE.find((c) => c.id === k).steps[i].key)])) }));
   }
   reset() { localStorage.removeItem(KEY); this.done.clear(); this.read.clear(); this.quiz = {}; this.parts = {}; this.steps = {}; this.current = COURSE[0].id; this.page = 0; this.flags = {}; this.emit('change'); }
   get chapter() { return COURSE.find((c) => c.id === this.current) ?? COURSE[0]; }
@@ -40,6 +45,16 @@ export class Trainer extends Emitter {
     return list.find((s) => s.stock.material === p.stock.material && s.stock.shape === p.stock.shape && s.stock.d === p.stock.d) ?? list[0];
   }
 
+  /** Another tool needs another speed and feed: open those steps again until the next tool is in. */
+  #toolChanged(type) {
+    this.recent = [type, ...this.recent.filter((q) => q !== type)];
+    const { steps, id } = this.chapter, set = this.steps[id]; if (!steps || !set) return; let changed = false;
+    steps.forEach((s, i) => {
+      if (!set.has(i) || !s.v?.tools?.includes(type) || steps.some((q, k) => k > i && q.k === 'tool' && set.has(k)) || s.test(this.app, this)) return;
+      set.delete(i); changed = true;
+    });
+    if (changed) this.save(); this.emit('change');
+  }
   /** Called a few times per second. Ticks steps whose condition is met. */
   poll() {
     const ch = this.chapter; if (!ch.steps) return;

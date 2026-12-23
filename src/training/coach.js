@@ -1,5 +1,5 @@
 import { MATERIALS } from '../sim/materials.js';
-import { feedFor, recommend } from '../sim/tools.js';
+import { feedFor, recommend, rpmOf } from '../sim/tools.js';
 
 /** Rules in order of importance: [id, severity, condition(lathe, app)] */
 const RULES = [
@@ -13,8 +13,8 @@ const RULES = [
   ['chatter', 'warn', (m) => m.cut.active && m.cut.chatter > 0.3],
   ['height', 'warn', (m) => m.cut.active && turning(m) && Math.abs(m.tool.height) > 0.12],
   ['vcHigh', 'warn', (m) => m.cut.active && turning(m) && m.cut.vc > window(m)[1] * 1.2],
-  ['bue', 'info', (m) => m.cut.active && turning(m) && m.cut.bue > 1.2],
-  ['vcLow', 'info', (m) => m.cut.active && turning(m) && m.cut.r > 5 && m.cut.vc < window(m)[0] * 0.55],
+  ['bue', 'info', (m) => m.cut.active && turning(m) && m.cut.bue > 1.2 && slow(m, 0.75)],
+  ['vcLow', 'info', (m) => m.cut.active && turning(m) && m.cut.r > 5 && slow(m, 0.55)],
   ['scale', 'info', (m) => m.cut.active && turning(m) && m.cut.raw > 0.5 && m.cut.depth < 0.3 && m.wp?.part.mat.group === 'steel' && !m.wp.part.mat.name.startsWith('11S')],
   ['tangle', 'warn', (m, a) => a.chips?.tangled],
   ['slender', 'warn', (m) => m.spinning && m.wp && !m.wp.supported && !m.steady && m.wp.stickOut > m.wp.part.stock.d * 3.6],
@@ -23,6 +23,10 @@ const RULES = [
 ];
 const turning = (m) => m.tool && !m.tail.drilling && ['turn', 'bore'].includes(m.cut.kind);
 const window = (m) => MATERIALS[m.wp.part.material].vc[m.tool.grade];
+
+/** Diameter the speed is chosen for. On a face that is its rim, the middle is always slow. */
+const rim = (m) => { const r = m.cut.r || m.wp.part.stock.d / 2; return Math.max(4, 2 * r, m.cut.inside || !m.cut.active ? 0 : m.wp.part.outer(m.cut.z - m.wp.z0 - 1.5).d || 0); };
+const slow = (m, k) => (Math.PI * rim(m) * Math.abs(m.rpm)) / 1000 < window(m)[0] * k;
 
 /** Watches the machine like an instructor and names the most urgent thing. */
 export class Coach {
@@ -36,7 +40,7 @@ export class Coach {
   /** Numbers that go into the hint texts. */
   vars() {
     const m = this.app.lathe, tool = m.tool; if (!tool || !m.wp) return {};
-    const r = recommend(tool, m.wp.part.mat, false, m.spec), d = Math.max(4, 2 * (m.cut.r || m.wp.part.stock.d / 2));
-    return { vc: Math.round(r.vc), n: Math.round((1000 * r.vc) / (Math.PI * d) / 10) * 10, f: feedFor(r, m.spec, Math.abs(m.setRpm)).toFixed(2) };
+    const r = recommend(tool, m.wp.part.mat, false, m.spec), n = Math.min(this.app.maxRpm, rpmOf(r, rim(m)));
+    return { vc: Math.round(r.vc), n: Math.round(n / 10) * 10, f: feedFor(r, m.spec, Math.abs(m.setRpm)).toFixed(2) };
   }
 }
