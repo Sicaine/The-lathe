@@ -239,6 +239,7 @@ export default {
   'book.toStep': 'Zum aktuellen Schritt',
   'ctl.plate': 'Tabelle für Drehzahl und Vorschub',
   'sheet.gears': 'Drehzahlen und Vorschübe',
+  'mon.rec.thread': 'Guter Start: {n} 1/min, Vorschub = Steigung P',
   'gears.table': 'Tabelle',
   'gears.open': 'Tabelle für Drehzahl und Vorschub lesen',
   'gears.intro': 'Such den Wert und lies die Buchstaben und Zahlen daneben ab. Stell dann bei **stehender Spindel** die Hebel danach ein. Das dunkle Feld ist gerade eingestellt.',

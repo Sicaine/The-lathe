@@ -131,9 +131,12 @@ export const DEFAULT_TOOLS = () => [
 /**
  * Recommended starting values for a tool in a material. A bench lathe has no
  * power for the usual roughing cut, so it gets less speed, feed and depth.
+ * Threads are limited by the hand that has to stop in the undercut, not by the
+ * edge: `n` is their speed, the feed is the pitch.
  */
 export function recommend(tool, mat, finishing = false, spec = null) {
   const r = book(tool, mat, finishing);
+  if (tool.op === 'thread') return { ...r, n: spec?.fixedNut ? 200 : 150, ap: finishing ? 0.05 : 0.15 };
   if (!spec || spec.power[0] > 1) return r;
   const soft = mat.kc11 < 1200, turn = tool.op === 'turn' || tool.op === 'bore' || tool.op === 'chamfer';
   return { vc: Math.min(r.vc, turn ? (finishing ? 120 : soft ? 90 : 40) : soft ? 40 : 25), feed: turn ? 0.07 : r.feed, ap: Math.min(r.ap, finishing ? 0.15 : soft ? 0.8 : 0.5) };
@@ -151,5 +154,7 @@ function book(tool, mat, finishing) {
   return { vc, feed, ap: finishing ? 0.25 : tool.grade === 'hss' ? 1 : 1.5 };
 }
 export const rpmFor = (vc, d) => (1000 * vc) / (Math.PI * Math.max(d, 0.5));
+/** Speed for a recommendation at diameter d. */
+export const rpmOf = (rec, d) => Math.min(rec.n ?? Infinity, rpmFor(rec.vc, d));
 /** Recommended feed, kept below the fastest feed speed of the machine. */
 export const feedFor = (rec, spec, n) => Math.min(rec.feed, (spec.feedMax?.z ?? Infinity) / Math.max(1, n));

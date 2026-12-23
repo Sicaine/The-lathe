@@ -83,7 +83,7 @@ export function monitor(app, ui) {
   const row = (id, unit, get, bar, bad) => { const b = h('i.bar', h('i')), r = h('div.m', { title: t(`mon.${id}.t`) }, h('span', t(`mon.${id}`)), live.text('output', get), h('small', unit), bar && b); if (bar) live.watch(() => Math.round(Math.min(1, bar()) * 50) / 50, (v) => { b.firstChild.style.transform = `scaleX(${v})`; }); if (bad) live.cls(r, 'bad', bad); return r; };
   const tempT = () => (L().tail.drilling ? L().tail.tool?.temp : L().tool?.temp) ?? 20;
   const partT = () => { const w = L().wp; return w ? w.part.tempAt(Math.max(1, (w.part.extent()[1] + L().clampZ) / 2)) : 20; };
-  const rec = () => { const w = L().wp, q = L().tool; if (!w || !q) return ''; const r = recommend(q, w.part.mat, false, L().spec); return t('mon.rec', { vc: Math.round(r.vc), f: num(startFeed(app, q, 'z', false, startRpm(app, q, false, turnDia(w.part.stock))), 2) }); };
+  const rec = () => { const w = L().wp, q = L().tool; if (!w || !q) return ''; const r = recommend(q, w.part.mat, false, L().spec), n = startRpm(app, q, false, turnDia(w.part.stock)); if (r.n) return t('mon.rec.thread', { n: Math.round(n / 10) * 10 }); return t('mon.rec', { vc: Math.round(r.vc), f: num(startFeed(app, q, 'z', false, n), 2) }); };
   const el = h('aside.monitor', { 'aria-label': t('mon') },
     h('div.warp', h('span', t('warp')), live.seg([[1, '1×'], [4, '4×'], [10, '10×']], () => L().warp, (v) => { L().warp = v; })),
     row('vc', 'm/min', () => (on() ? num(L().cut.vc, 0) : '–')), row('f', 'mm', () => (on() ? num(L().cut.feed, 2) : '–')), row('ap', 'mm', () => (on() ? num(L().cut.depth, 2) : '–')),

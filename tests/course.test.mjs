@@ -42,6 +42,13 @@ test('steps for speed and feed follow the mounted tool', () => {
   }
 });
 
+test('threads are cut as slowly as the handbook says', () => {
+  for (const spec of SPECS) for (const type of ['thread', 'threadInt']) for (const d of [25, 40, 50]) {
+    const app = { lathe: new Lathe(spec), workMaterial: MATERIALS.s11smn30, maxRpm: spec.chuck.maxRpm }, tool = DEFAULT_TOOLS().find((q) => q.type === type);
+    const n = startRpm(app, tool, false, d); assert.ok(n >= 100 && n <= 200, `${spec.id} ${type} ${d}: ${n}`);
+  }
+});
+
 test('turning, drilling and core hole tick when the metal is right', () => {
   const step = (id, k, n = 1) => COURSE.find((c) => c.id === id).steps.find((s) => s.key === `${k}#${n}`), on = (r) => ({ lathe: Object.assign(Object.create(r.L), { rpm: 0 }) });
   const r = R('e09').mount(60).tool('rough').face(); assert.equal(step('e09', 'turn').test(on(r)), false);

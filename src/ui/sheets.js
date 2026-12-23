@@ -2,7 +2,7 @@ import { num, t, languages, lang } from '../i18n/index.js';
 import { MATERIALS, ORDER_DIAMETERS, ORDER_LENGTHS, stockMass, stockPrice } from '../sim/materials.js';
 import { minStickOut, rowFeed } from '../machines/specs.js';
 import { PLAY, goodPlay, inStock, layout, levers, mountable, rowPitch, sameTrain } from '../sim/drive.js';
-import { GRADES, TOOL_TYPES, feedFor, recommend, rpmFor } from '../sim/tools.js';
+import { GRADES, TOOL_TYPES, feedFor, recommend, rpmFor, rpmOf } from '../sim/tools.js';
 import { turnDia } from '../training/guide.js';
 import { evaluate } from '../training/inspect.js';
 import { btn, h, rich } from './dom.js';
@@ -114,7 +114,7 @@ export function tools(app, ui, live) {
   const L = app.lathe, want = app.trainer.nextStep?.v?.types ?? [], sel = app.tools.find((q) => q.id === ui.state.tool) ?? (want.length && !want.includes(L.tool?.type) ? app.tools.find((q) => q.type === want[0]) : L.tool) ?? app.tools[0], T = TOOL_TYPES[sel.type], mat = app.workMaterial;
   const grid = h('div.toolgrid', app.tools.map((q) => h('button', { type: 'button', class: `${q === sel ? 'on' : ''} ${want.includes(q.type) ? 'want' : ''} ${q === L.tool ? 'in' : ''}`, 'aria-pressed': String(q === sel), title: t(`tool.${q.type}`), onclick: () => { ui.state.tool = q.id; ui.refresh(); } }, h('i', { html: toolIcon(q) }), h('b', q.id), h('span', t(`tool.${q.type}`)), live.cls(h('i.w'), 'bad', () => q.wear > 0.7 || q.broken))));
   const opt = (k, list, name) => list?.length > 1 && field(t(`tool.${k}`), live.seg(list.map((v) => [v, name(v)]), () => sel[k], (v) => { const n = app.vary(sel, { [k]: v }); ui.state.tool = n.id; ui.refresh(); }));
-  const d = Math.round(turnDia(app.trainer.activeSpec?.stock ?? app.lathe.wp?.part.stock ?? { d: 30 })), row = (fin) => { const r = recommend(sel, mat, fin, app.lathe.spec); const n = Math.min(app.maxRpm, rpmFor(r.vc, d)); return h('tr', h('th', t(fin ? 'rec.finish' : 'rec.rough')), h('td', num(r.vc, 0)), h('td', num(feedFor(r, app.lathe.spec, n), 2)), h('td', num(r.ap, 2)), h('td', num(Math.round(n / 10) * 10, 0))); };
+  const d = Math.round(turnDia(app.trainer.activeSpec?.stock ?? app.lathe.wp?.part.stock ?? { d: 30 })), row = (fin) => { const r = recommend(sel, mat, fin, app.lathe.spec); const n = Math.min(app.maxRpm, rpmOf(r, d)); return h('tr', h('th', t(fin ? 'rec.finish' : 'rec.rough')), h('td', num(r.n ? (Math.PI * d * n) / 1000 : r.vc, 0)), h('td', r.n ? '= P' : num(feedFor(r, app.lathe.spec, n), 2)), h('td', num(r.ap, 2)), h('td', num(Math.round(n / 10) * 10, 0))); };
   const g = GRADES[sel.grade], turning = ['turn', 'bore'].includes(sel.op);
   const hgt = () => sel.height;
   return [grid, h('div.toolhead', h('h4', `${sel.id} · ${t(`tool.${sel.type}`)}`), h('p', t(`tool.${sel.type}.t`))),

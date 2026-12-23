@@ -239,6 +239,7 @@ export default {
   'book.toStep': 'Go to the current step',
   'ctl.plate': 'Table of speeds and feeds',
   'sheet.gears': 'Speeds and feeds',
+  'mon.rec.thread': 'Good start: {n} rpm, feed = pitch P',
   'gears.table': 'Table',
   'gears.open': 'Read the table of speeds and feeds',
   'gears.intro': 'Find the value and read the letters and numbers beside it. Then set the levers, with the **spindle stopped**. The dark field is what is set now.',

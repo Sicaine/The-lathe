@@ -1,5 +1,5 @@
 import { MATERIALS } from '../sim/materials.js';
-import { feedFor, recommend } from '../sim/tools.js';
+import { feedFor, recommend, rpmOf } from '../sim/tools.js';
 
 /** Rules in order of importance: [id, severity, condition(lathe, app)] */
 const RULES = [
@@ -40,7 +40,7 @@ export class Coach {
   /** Numbers that go into the hint texts. */
   vars() {
     const m = this.app.lathe, tool = m.tool; if (!tool || !m.wp) return {};
-    const r = recommend(tool, m.wp.part.mat, false, m.spec), n = Math.min(this.app.maxRpm, (1000 * r.vc) / (Math.PI * rim(m)));
+    const r = recommend(tool, m.wp.part.mat, false, m.spec), n = Math.min(this.app.maxRpm, rpmOf(r, rim(m)));
     return { vc: Math.round(r.vc), n: Math.round(n / 10) * 10, f: feedFor(r, m.spec, Math.abs(m.setRpm)).toFixed(2) };
   }
 }

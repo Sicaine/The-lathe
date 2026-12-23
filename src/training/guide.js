@@ -1,4 +1,4 @@
-import { feedFor, recommend, rpmFor } from '../sim/tools.js';
+import { feedFor, recommend, rpmOf } from '../sim/tools.js';
 
 /** The numbers the handbook, the cutting values and the tool sheet all give. */
 
@@ -12,7 +12,7 @@ export function stepTool(app, types) {
   const type = app.trainer.recent.find((q) => types.includes(q)) ?? types[0];
   return app.tools.find((q) => q.type === type);
 }
-export const startRpm = (app, tool, finish, d = dia(app)) => Math.min(app.maxRpm, rpmFor(recommend(tool, app.workMaterial, finish, app.lathe.spec).vc, d));
+export const startRpm = (app, tool, finish, d = dia(app)) => Math.min(app.maxRpm, rpmOf(recommend(tool, app.workMaterial, finish, app.lathe.spec), d));
 
 /** Every setting of the gears of a group, as {selector: position}. */
 export const settings = (spec, group) => spec.selectors.filter((q) => q.group === group).reduce((list, q) => list.flatMap((s) => q.positions.map((_, i) => ({ ...s, [q.id]: i }))), [{}]);
