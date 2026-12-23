@@ -2,6 +2,7 @@ import { dialStep } from '../machines/specs.js';
 import { num, t } from '../i18n/index.js';
 import { feedFor, recommend, rpmFor } from '../sim/tools.js';
 import { Live, h, icon } from './dom.js';
+import { stdName, trainName } from './sheets.js';
 
 const STATIONS = [['machine', 'machine'], ['work', 'eye'], ['head', 'gear'], ['tail', 'tail'], ['rack', 'rack'], ['cabinet', 'tool'], ['bench', 'measure'], ['bin', 'bin']];
 const TAU = Math.PI * 2;
@@ -48,9 +49,11 @@ function droRow(app, live, axis) {
 /** Everything the hands do at the machine. */
 export function console_(app, ui) {
   const live = new Live(), L = () => app.lathe, spec = L().spec;
-  const sels = (g) => spec.selectors.filter((s) => s.group === g).map((s) => h('div.sel', { 'data-ctl': s.id }, s.list ? gearList(s) : live.seg(s.positions.map((p, i) => [i, p]), () => L().sel[s.id], (v) => L().select(s.id, v), s.positions.length > 5 ? 'three' : '')));
-  // change gears: too many combinations for a row of buttons
-  const gearList = (s) => { const e = h('select', { 'aria-label': t('ctl.feedgear'), onchange: () => { if (!L().select(s.id, +e.value)) e.value = String(L().sel[s.id]); } }, s.positions.map((p, i) => h('option', { value: String(i) }, `${num(+p, 2)} mm`))); live.watch(() => L().sel[s.id], (v) => { e.value = String(v); }); return e; };
+  const seg = (q) => live.seg(q.positions.map((p, i) => [i, q.unit ? num(+p, 2) : p]), () => L().sel[q.id], (v) => L().select(q.id, v), q.positions.length > 5 ? 'three' : '');
+  // a belt is changed behind the cover, not at the front of the machine
+  const behind = (text) => h('button.btn.behind', { type: 'button', title: t('drive.go'), onclick: () => ui.open('drive') }, live.text('span', text));
+  const sels = (g) => spec.selectors.filter((q) => q.group === g).map((q) => h('div.sel', { 'data-ctl': q.id }, q.id === spec.drive?.beltSel ? behind(() => `${q.positions[L().sel[q.id]]} · ${Math.round(L().setRpm)}`) : seg(q)));
+  const wheels = spec.drive && behind(() => trainName(L().drive.t, stdName(spec)));
   const estop = h('button.estop', { type: 'button', title: t('estop.title'), onclick: () => (L().estop ? L().releaseEstop() : L().pressEstop()) }, h('span', live.text('span', () => t(L().estop ? 'estop.release' : 'estop'))));
   live.cls(estop, 'in', () => L().estop);
   const lever = live.seg([[-1, '↺', t('lever.rev')], [0, t('lever.stop'), `${t('lever.stop')} (${t('key.space')})`], [1, '↻', t('lever.fwd')]], () => L().lever, (v) => L().setLever(v), 'lever'); lever.dataset.ctl = 'lever';
@@ -61,7 +64,7 @@ export function console_(app, ui) {
     h('div.cell.spindle', h('h3', t('cell.spindle')),
       h('div.row', estop, h('div.rpm', { 'data-ctl': 'speed' }, live.text('output', () => String(Math.round(Math.abs(L().rpm)))), h('small', t('u.rpm')), live.text('span.set', () => `${t('set')} ${Math.round(L().setRpm)}`))), lever,
       h('div.row.sw', sw('main', () => L().main, (v) => L().setMain(v)), sw('guard', () => L().guard, (v) => L().setGuard(v)), sw('coolant', () => L().coolant, (v) => L().setCoolant(v), undefined, spec.oil && t('sw.oil')))),
-    h('div.cell.gears', h('h3', t(spec.fixedNut ? 'cell.belt' : 'cell.speed')), h('div.sels', { 'data-ctl': 'speed' }, sels('speed'), pot), h('h3', t(spec.fixedNut ? 'cell.change' : 'cell.feed')), h('div.sels', { 'data-ctl': 'feedgear' }, sels('feed')),
+    h('div.cell.gears', h('h3', t(spec.fixedNut ? 'cell.belt' : 'cell.speed')), h('div.sels', { 'data-ctl': 'speed' }, sels('speed'), pot), h('h3', t(spec.fixedNut ? 'cell.change' : 'cell.feed')), h('div.sels', { 'data-ctl': 'feedgear' }, sels('feed'), wheels),
       h('div.feedout', live.text('output', () => `f ${num(L().gear.long, 3)}`), !spec.fixedNut && live.text('output', () => `X ${num(L().gear.cross, 3)}`), live.text('output', () => `P ${num(L().gear.pitch, 2)}`), h('small', t('u.mmrev')))),
     spec.fixedNut ? h('div.cell.feed', h('h3', t('cell.drive')), h('div.col', { 'data-ctl': 'halfNut' }, sw('feed', () => L().feedAxis === 'z', (v) => L().setFeed(v ? 'z' : null), t('coupling.title'), t('sw.coupling')), h('p.note', t('coupling.note'))))
       : h('div.cell.feed', h('h3', t('cell.drive')), h('div.col', h('div', { 'data-ctl': 'feed' }, live.seg([['z', 'Z', t('feed.z')], [null, '0', t('feed.off')], ['x', 'X', t('feed.x')]], () => L().feedAxis, (v) => L().setFeed(v))),

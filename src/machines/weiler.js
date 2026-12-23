@@ -1,4 +1,5 @@
 import { MAT, PAT, mat } from '../gfx/builder.js';
+import { DriveView } from './drive.js';
 import { MachineModel, P, T, rotX, rotY, rotZ, HALF, cylShieldGlass } from './model.js';
 
 const GREY = mat(0x7f8a8c, 0.46, 0, PAT.paint), LIGHT = mat(0xeceeec, 0.38, 0, PAT.paint), BLUE = mat(0x14479a, 0.34, 0, PAT.paint);
@@ -49,7 +50,6 @@ export function praktikant(kit, spec) {
     b.mat(LIGHT);
     b.prismX([[-190, -ch - 100], [F, -ch - 100], [F, 58], [F - 14, 72], [F - 95, 158], [-110, 172], [-190, 150]], -330, -4, 9);
     b.mat(mat(0xf6f7f5, 0.34, 0, PAT.paint)).prismX([[-196, 62], [F + 6, 62], [F + 6, 70], [F - 90, 166], [-112, 181], [-196, 158]], -338, -28, 7);
-    b.mat(LIGHT).boxAt(-346, -ch - 100, -178, 24, 330, 340, 6);
     // printed plate
     b.mat(PLATE).boxAt(-318, -72, F - 0.5, 286, 116, 3, 1);
     b.boxAt(-268, -258, F - 0.5, 222, 176, 3, 1);
@@ -76,6 +76,11 @@ export function praktikant(kit, spec) {
   m.addKnob('g14', -112, -14, Z, ['1', '2', '3', '4']); m.addKnob('gwv', -62, -14, Z, ['W', 'V'], { span: 180 });
   m.addKnob('cd', -214, -128, Z, ['C', 'D'], { span: 180 }); m.addKnob('feedDir', -98, -128, Z, ['←', '→'], { span: 180, kind: 'toggle' });
   m.addKnob('eh', -214, -212, Z, ['E', 'F', 'G', 'H']); m.addKnob('km', -98, -212, Z, ['K', 'L', 'M']);
+
+  m.drive = new DriveView(m, {
+    x: -332, depth: 66, color: LIGHT, poly: [[-178, -ch - 100], [164, -ch - 100], [164, 50], [146, 70], [-160, 70], [-178, 52]],
+    build(b) { b.push(rotY(-HALF)); b.mat(MAT.satin).tube(0, 9, 27, 22, 40, 1); b.mat(MAT.black).cyl(0, 2, 22.5, 32, 0); b.pop(); },
+  });
 
   // --- base cabinet
   const top = -ch - 205;

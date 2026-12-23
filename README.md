@@ -13,6 +13,11 @@ go into the delivery bin, where they are measured against the drawing.
 Machines: WEILER Praktikant GSD, EMCO Compact 5 (the manual bench lathe), EMCO
 Emcomat 17D, WEILER Commodor 180 GSD.
 
+On the Praktikant, the Emcomat and the Compact 5 you change gears by hand behind
+the end cover, for inch threads or, on the Compact 5, for every thread. The
+speed of the Compact 5 is set by moving its belt. The Commodor cuts its threads
+with levers alone, so it has nothing to change.
+
 This is for practice only. It does not replace the safety briefing at a real
 machine. The project is not affiliated with WEILER or EMCO.
 
@@ -70,6 +75,13 @@ Optional fields for small machines: `fixedNut` (no half nut, the lead screw
 coupling drives feed and threads), `oil` (hand oiling, no coolant pump),
 `maxWork` (thickest bar), `grip` (clamping force of the chuck).
 
+`drive` describes change gears and belts behind the end cover: the wheels in the
+set, the chart, the train as delivered and the place for the studs. The fields
+are explained at the top of `specs.js`, the geometry is in `src/sim/drive.js`,
+the 3D view in `src/machines/drive.js`. `feed(sel, ratio)` then gets the ratio of
+the fitted train. The tests check that every chart row can be mounted and gives
+its pitch.
+
 ### Add a language
 
 1. Copy `src/i18n/en.js` and `src/training/content/en.js` to `<code>.js` and
@@ -105,6 +117,16 @@ threads, slide travels and dials. Its colours are a guess. Three things are
 additions for training that the original does not have: the chuck guard, the
 emergency stop and the digital readout. Bars over 60 mm do not fit, so the parts
 E13 and E16 need one of the bigger machines.
+
+Change gears: wheels and charts of the Praktikant and the Emcomat are from the
+manuals, without the module and DP tables, because there is no tool for those
+threads. The manual of the Compact 5 confirms the wheels, the belt positions and
+the number of pitches, but its tables were not readable. Its trains are
+calculated, and the inch ones are off by about 0.05 %. Tooth size, position of
+the shafts and the look behind the covers are estimated on all three. That the
+spindle does not start with an open cover is a training addition on the Compact
+5. The brochure of the Commodor says that it cuts nearly all threads without
+changing wheels, and no chart was found.
 
 Cutting forces follow Kienzle, tool life follows Taylor. The values are typical
 textbook figures, good for learning, not for setting up a real job.

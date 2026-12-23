@@ -54,7 +54,10 @@ export class Handbook {
     const set = this.tr.steps[c.id] ?? new Set(), next = this.tr.nextStep;
     return [h('h3', t('book.steps'), set.size > 0 && h('button.link', { type: 'button', onclick: () => this.tr.restart(c.id) }, t('book.restart'))), h('ol.steps', c.steps.map((s, i) => h('li', { class: `${set.has(i) ? 'done' : ''} ${next?.i === i ? 'next' : ''}` }, h('i.tick', set.has(i) ? '✓' : String(i + 1)), h('span', stepText(s, this.app)), next?.i === i && h('button.show', { type: 'button', onclick: () => this.show(s) }, t('book.show')))))];
   }
-  show(s) { if (s.go) this.ui.visit(s.go, !s.sheet && s.go !== 'rack'); if (s.sheet) this.ui.open(s.sheet); if (s.hl) this.ui.highlight(s.hl); }
+  show(s) {
+    if (s.k === 'gear' && this.app.lathe.spec.fixedNut) { this.ui.open('drive'); this.ui.highlight('cover'); return; } // pitches are made with change gears there
+    if (s.go) this.ui.visit(s.go, !s.sheet && s.go !== 'rack'); if (s.sheet) this.ui.open(s.sheet); if (s.hl) this.ui.highlight(s.hl);
+  }
   quiz(key, list) {
     return h('section.quiz', h('h3', t('quiz')), list.map((q, k) => {
       const id = `${key}/${k}`, st = this.quizState[id];

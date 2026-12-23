@@ -1,6 +1,7 @@
 import { num, t, languages, lang } from '../i18n/index.js';
 import { MATERIALS, ORDER_DIAMETERS, ORDER_LENGTHS, stockMass, stockPrice } from '../sim/materials.js';
-import { minStickOut } from '../machines/specs.js';
+import { minStickOut, rowFeed } from '../machines/specs.js';
+import { PLAY, goodPlay, inStock, layout, levers, mountable, rowPitch, sameTrain } from '../sim/drive.js';
 import { GRADES, TOOL_TYPES, feedFor, recommend, rpmFor } from '../sim/tools.js';
 import { evaluate } from '../training/inspect.js';
 import { btn, h, rich } from './dom.js';
@@ -158,6 +159,53 @@ export function swivel(app, ui, live) {
     h('h4', t('swivel.calc')), h('p.formula', 'tan(α/2) = (D − d) / (2 · L)'), h('div.form3', f('D'), f('d'), f('l')), h('p.result', t('swivel.half'), ' ', out, ' ', btn(t('swivel.use'), () => set(Math.round((Math.atan((cd.D - cd.d) / 2 / cd.l) * 18000) / Math.PI) / 100))), note('swivel.hint')];
 }
 
+// --- change gears and belt -----------------------------------------------------
+/** Teeth as they are written on the plate; one wheel on a stud counts once. */
+export const trainName = (train, std) => (train ? train.filter((z, i) => !(i === train.length - 2 && z === train[i - 1])).join(' – ') : std);
+/** What sits behind the cover as delivered when it is not a gear train. */
+export const stdName = (spec) => t(spec.fixedNut ? 'drive.std.box' : 'drive.std.belt');
+const gears = (train) => (train.length === 5 ? ['a', 'i', 'b', 'c', 'd'] : ['a', 'b', 'c', 'd']);
+/** The train as circles, seen from the left end like the wheels themselves. */
+function scheme(drive, train) {
+  const ok = inStock(drive, train), list = ok && layout(drive, train); if (!list) return h('p.alarm', t(ok ? 'drive.nofit' : 'drive.twice'));
+  const m = drive.module, names = gears(train).filter((n, i) => !(n === 'c' && train[i] === train[i - 1])), R = list.map((q) => (q.z * m) / 2);
+  const x0 = Math.min(...list.map((q, i) => q.u - R[i])) - 4 * m, x1 = Math.max(...list.map((q, i) => q.u + R[i])) + 4 * m, y0 = Math.min(...list.map((q, i) => -q.v - R[i])) - 4 * m, y1 = Math.max(...list.map((q, i) => -q.v + R[i])) + 4 * m, f = (y1 - y0) / 17;
+  const dot = list.map((q, i) => `<circle cx="${q.u}" cy="${-q.v}" r="${R[i]}" class="${q.plane ? 'front' : ''}"/>`).join('');
+  const text = list.map((q, i) => { const twin = list.findIndex((p) => p !== q && p.u === q.u && p.v === q.v), dy = twin < 0 ? 0 : i < twin ? -0.55 : 0.75; return `<text x="${q.u}" y="${-q.v + f * (0.35 + dy)}" font-size="${f}">${names[i]} ${q.z}</text>`; }).join('');
+  return h('div.scheme', { html: `<svg viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" role="img" aria-label="${t('drive.scheme')}: ${trainName(train)}">${dot}${text}</svg>` });
+}
+export function drive(app, ui, live) {
+  const L = app.lathe, S = L.spec, D = S.drive; if (!D) return [note('drive.none')];
+  const s = L.drive, st = (ui.state.drive ??= {}); if (st.id !== S.id) Object.assign(st, { id: S.id, row: -1, own: null });
+  const row = D.rows[st.row], first = D.rows[0].t.length === 5 ? D.rows.find((r) => r.inch).t : D.rows[0].t, own = (st.own ??= [...(s.t ?? D.std ?? first)]), std = stdName(S);
+  const name = (r) => (r.inch ? `${num(r.p, r.p % 1 ? (r.p * 2) % 1 ? 2 : 1 : 0)} ${t('drive.tpi')}` : `${num(r.p, 2)} mm`);
+  const opt = (r) => h('option', { value: String(D.rows.indexOf(r)), selected: r === row }, name(r));
+  const goal = h('select', { 'aria-label': t('drive.goal'), onchange: (e) => { st.row = +e.target.value; ui.refresh(); } }, h('option', { value: '-1', selected: !row }, t('drive.goal.std')), h('optgroup', { label: t('drive.mm') }, D.rows.filter((r) => !r.inch).map(opt)), h('optgroup', { label: t('drive.inch') }, D.rows.filter((r) => r.inch).map(opt)));
+  const want = row ? row.t : D.std, need = row?.code && levers(S, row.code), power = live.switch(t('sw.main'), () => L.main, (v) => L.setMain(v));
+  const pick = (n, i) => { // the second wheel on a stud may be left out
+    const twin = n === 'c', v = own[i], z = [...new Set(D.wheels)], wish = want?.length === own.length ? want[i] : null;
+    return h('label', h('b', n), h('select', { onchange: (e) => { const w = +e.target.value; if (n === 'b' && own[i + 1] === own[i]) own[i + 1] = w; own[i] = w || own[i - 1]; ui.refresh(); } }, twin && h('option', { value: '0', selected: v === own[i - 1] }, '–'), z.filter((q) => !twin || q !== own[i - 1]).map((q) => h('option', { value: String(q), selected: q === v && !(twin && v === own[i - 1]) }, q))), wish && h('small', { class: wish === v ? 'ok' : '' }, twin && wish === want[i - 1] ? '–' : wish));
+  };
+  const fitted = sameTrain(own, s.t), done = !!s.t && goodPlay(s.play), skip = () => { if (L.fitDrive({ train: want })) { for (const k in need ?? {}) L.select(k, need[k]); st.own = null; ui.refresh(); } };
+  const belt = D.beltSel && S.selectors.find((q) => q.id === D.beltSel), beltPart = belt && [h('h4', t('drive.belt')), note('drive.belt.t'),
+    h('ol.do', h('li', live.switch(t('drive.slack'), () => !s.tight, (v) => L.setBeltTight(!v))), h('li', live.seg(belt.positions.map((p, i) => [i, h('span', p, h('small', String(S.rpm({ ...L.sel, [belt.id]: i }))))]), () => L.sel[belt.id], (v) => L.select(belt.id, v), 'three belts')), h('li', live.text('p.note', () => t(s.tight ? 'drive.belt.ok' : 'drive.belt.slack', { n: num(L.setRpm, 0) })))),
+    h('div.row', h('select', { 'aria-label': t('ctl.speed'), onchange: (e) => { if (e.target.value) L.fitDrive({ belt: +e.target.value }); ui.refresh(); } }, h('option', { value: '' }, t('drive.belt.auto')), belt.positions.map((p, i) => h('option', { value: String(i) }, `${p} · ${S.rpm({ ...L.sel, [belt.id]: i })} ${t('u.rpm')}`))))];
+  return [note('drive.intro'),
+    h('div.status', live.text('span', () => t('drive.now', { t: trainName(s.t, std) })), live.text('b', () => (s.clamped ? `P ${num(L.gear.pitch, 3)} mm` : t('drive.off')))),
+    h('div.row.guards', power, live.switch(t('drive.open'), () => s.open, (v) => L.setCover(v))),
+    live.text('p.note', () => t(!s.open ? 'drive.tip.open' : L.main ? 'drive.tip.power' : 'drive.tip.go')), beltPart,
+    h('h4', t('drive.gears')), field(t('drive.goal'), goal),
+    h('div.chart', h('span', t('drive.want')), h('b', trainName(want, std)), row?.code && h('span', t('drive.levers')), row?.code && live.cls(h('b', row.code.split('').join(' ')), 'ok', () => Object.entries(need).every(([k, v]) => L.sel[k] === v)), row && h('span', t('drive.gives')), row && h('b', `${num(rowFeed(S, row).pitch, 3)} mm`)),
+    row && Math.abs(rowFeed(S, row).pitch / rowPitch(row) - 1) > 1e-4 && h('p.note', t('drive.near', { p: num(rowPitch(row), 4), e: num((rowFeed(S, row).pitch / rowPitch(row) - 1) * 100, 2) })),
+    h('ol.do', h('li', live.switch(t('drive.quad'), () => !s.clamped, (v) => L.setQuadrant(!v))),
+      h('li', h('p.note', t(D.std || row ? 'drive.wheels.t' : 'drive.wheels.std', { std }), own.length === 5 && row && ` ${t('drive.idler')}`), (D.std || row) && [h('div.wheelsel', gears(own).map(pick)), scheme(D, own), fitted ? h('span.tag', t('drive.fitted')) : btn(t('drive.put'), () => L.setTrain([...own]), { cls: 'wide', disabled: !mountable(D, own) })],
+        !D.std && (s.t ? btn(t('drive.back', { std }), () => L.setTrain(null), { cls: 'wide' }) : !row && h('span.tag', t('drive.fitted')))),
+      s.t && h('li', range(live, { min: 0, max: 0.3, step: 0.01, digits: 2, get: () => s.play, set: (v) => { L.setPlay(v); live.tick(); }, label: t('drive.play') }), h('div.row', btn(t('drive.paper'), () => L.setPlay(0.05), { title: t('drive.paper.t') })), live.cls(live.text('p.note', () => t(goodPlay(s.play) ? 'drive.play.ok' : s.play < PLAY[0] ? 'drive.play.tight' : 'drive.play.loose')), 'own', () => goodPlay(s.play))),
+      h('li', h('p.note', t('drive.last')))),
+    done && s.clamped && S.drive.flips && h('p.own', t('drive.flips')),
+    h('hr'), btn(t('drive.auto'), skip, { cls: 'wide', title: t('drive.auto.t') })];
+}
+
 // --- measuring ---------------------------------------------------------------
 const TOOLS = ['caliper', 'micrometer', 'bore', 'depth', 'thread', 'rough'], RES = { caliper: 0.02, micrometer: 0.002, bore: 0.004 };
 export function measure(app, ui, live) {
@@ -212,4 +260,4 @@ export function settings(app, ui, live) {
     field(t('quality'), live.seg([['auto', t('quality.auto')], ['high', t('quality.high')], ['low', t('quality.low')]], () => s.quality, (v) => { set('quality', v); app.applyQuality(); })), live.switch(t('coach.on'), () => s.coach, (v) => set('coach', v)), live.switch(t('sw.free'), () => s.freeMove, (v) => ui.freeMove(v)), h('p.note', t('free.t')),
     live.text('p.note', () => t('fps', { ms: num(app.stats.ms, 1), w: app.r.w, h: app.r.h, c: app.r.stats.calls })), h('hr'), btn(t('chips.sweep'), () => { const n = app.chips.sweep(); app.wake(); ui.toast(t('chips.swept', { n }), 'ok'); }), h('hr'), btn(t('reset'), () => ui.confirm(t('reset.q'), () => { app.trainer.reset(); ui.refresh(); }), { cls: 'danger' })];
 }
-export const SHEETS = { rack, chuck, center, tools, tail, swivel, measure, bin, help, settings };
+export const SHEETS = { rack, chuck, drive, center, tools, tail, swivel, measure, bin, help, settings };

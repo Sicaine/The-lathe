@@ -1,5 +1,6 @@
 import { Emitter, clamp, damp } from '../core/events.js';
 import { minStickOut } from '../machines/specs.js';
+import { goodPlay, mountable, ratio, sameTrain } from './drive.js';
 import { GRADES, tipOffset, tipProfile } from './tools.js';
 import { NT, Workpiece } from './workpiece.js';
 
@@ -21,6 +22,8 @@ export class Lathe extends Emitter {
     super();
     this.spec = spec;
     this.sel = Object.fromEntries(spec.selectors.map((s) => [s.id, s.value]));
+    // behind the end cover: gear train (null: as delivered), quadrant, tooth play, belt
+    this.drive = spec.drive ? { open: false, t: spec.drive.std, clamped: true, play: 0.05, tight: true } : null;
     this.pot = 0.35;
     this.main = false; this.estop = false; this.guard = true; this.lever = 0;
     this.chuckKey = false; this.coolant = false; this.brake = false;
@@ -68,7 +71,11 @@ export class Lathe extends Emitter {
   }
   /** Closest distance between carriage and tailstock. */
   get gap() { return this.spec.centerHeight < 100 ? 26 : 50; }
-  get gear() { return this.spec.feed(this.sel); }
+  /** Feed and pitch the gears give now. A loose quadrant drives nothing. */
+  get gear() {
+    const d = this.drive; if (d && !d.clamped) return { long: 0, cross: 0, pitch: 0 };
+    return this.spec.feed(this.sel, d?.t ? ratio(d.t) : undefined);
+  }
   get jawFace() { return this.spec.chuck.body + this.spec.chuck.jaw; }
 
   /** Tip position [z, x] in machine coordinates. */
@@ -142,7 +149,7 @@ export class Lathe extends Emitter {
   /** Spindle lever: 1 forward, 0 stop, -1 reverse. Returns false when blocked. */
   setLever(v) {
     if (v && !this.accident) {
-      const why = !this.main ? 'noMain' : this.estop ? 'estop' : !this.guard ? 'guard' : null;
+      const why = !this.main ? 'noMain' : this.estop ? 'estop' : !this.guard ? 'guard' : this.drive?.open ? 'coverOpen' : this.drive && !this.drive.tight ? 'beltSlack' : null;
       if (why) { this.lever = 0; this.emit('blocked', { id: why }); return false; }
       if (this.lever && v !== this.lever && this.spinning && Math.abs(this.rpm) > 400) this.violate('reverseFast');
     }
@@ -160,13 +167,82 @@ export class Lathe extends Emitter {
       if (s.electric) { this.lever = 0; }
       else { this.emit('grind', {}); this.violate('shiftRunning'); return false; }
     }
+    if (id === this.spec.drive?.beltSel) {
+      if (!this.#handsInDrive()) return false;
+      if (this.drive.tight) { this.emit('blocked', { id: 'beltTight' }); return false; }
+    }
     this.sel[id] = value;
     this.emit('control', { id, value });
     return true;
   }
   setPot(v) { this.pot = clamp(v, 0, 1); this.emit('control', { id: 'pot', value: this.pot }); }
 
+  // --- change gears and belt -------------------------------------------------
+
+  /** End cover over wheels and belts. The spindle does not start while it is open. */
+  setCover(open) {
+    if (!this.drive) return false;
+    if (open && (this.spinning || this.lever)) { this.lever = 0; this.violate('coverRunning'); return false; }
+    this.drive.open = open; this.emit('control', { id: 'cover', value: open }); return true;
+  }
+  /** Fingers go between the wheels only with the cover open and the power off. */
+  #handsInDrive() {
+    if (!this.drive) return false;
+    if (this.spinning) { this.violate('handsRunning'); return false; }
+    if (!this.drive.open) { this.emit('blocked', { id: 'coverShut' }); return false; }
+    if (this.main) { this.emit('blocked', { id: 'powerOn' }); return false; }
+    return true;
+  }
+  /** Clamp or loosen the quadrant that carries the studs. */
+  setQuadrant(clamped) {
+    if (!this.#handsInDrive()) return false;
+    this.drive.clamped = clamped; this.emit('control', { id: 'quadrant', value: clamped }); return true;
+  }
+  /** Put on another gear train, or the drive as delivered. */
+  setTrain(t) {
+    if (!this.#handsInDrive()) return false;
+    if (this.drive.clamped) { this.emit('blocked', { id: 'quadClamped' }); return false; }
+    if (t && !mountable(this.spec.drive, t)) { this.emit('blocked', { id: 'noFit' }); return false; }
+    this.#swap(t); this.drive.play = 0.3; // wheels sit apart until they are set
+    this.emit('control', { id: 'wheel', value: t }); return true;
+  }
+  #swap(t) {
+    const old = this.drive.t; if (sameTrain(old, t)) return;
+    if (this.spec.drive.flips && !old !== !t) { this.feedDir = -this.feedDir; this.emit('feedFlipped', {}); }
+    this.drive.t = t && [...t];
+  }
+  setPlay(mm) {
+    if (!this.#handsInDrive()) return false;
+    if (this.drive.clamped) { this.emit('blocked', { id: 'quadClamped' }); return false; }
+    this.drive.play = clamp(mm, 0, 0.3); this.emit('control', { id: 'play', value: this.drive.play }); return true;
+  }
+  setBeltTight(on) {
+    if (!this.#handsInDrive()) return false;
+    this.drive.tight = on; this.emit('control', { id: 'tension', value: on }); return true;
+  }
+  /** Shortcut: the whole change done properly, cover shut again. */
+  fitDrive({ train, belt } = {}) {
+    const d = this.drive; if (!d) return false;
+    if (this.spinning) { this.violate('handsRunning'); return false; }
+    if (train !== undefined) { if (train && !mountable(this.spec.drive, train)) { this.emit('blocked', { id: 'noFit' }); return false; } this.#swap(train); d.play = 0.05; d.clamped = true; }
+    if (belt !== undefined) { this.sel[this.spec.drive.beltSel] = belt; d.tight = true; }
+    d.open = false; this.emit('control', { id: 'cover', value: false }); return true;
+  }
+  /** Take over a saved state, with the cover shut. */
+  restoreDrive(s) {
+    if (!this.drive || !s || (s.t && !mountable(this.spec.drive, s.t)) || (!s.t && this.spec.drive.std)) return;
+    this.drive = { ...this.drive, t: s.t, clamped: s.clamped !== false, play: s.play ?? 0.05, tight: s.tight !== false };
+  }
+  /** Can the train carry the feed? Too tight howls, too loose hammers. */
+  #trainRuns() {
+    const d = this.drive; if (!d) return true;
+    if (!d.clamped) { this.emit('blocked', { id: 'quadLoose' }); return false; }
+    if (d.t && !goodPlay(d.play)) { this.emit('grind', {}); this.emit('blocked', { id: d.play < 0.05 ? 'playTight' : 'playLoose' }); return false; }
+    return true;
+  }
+
   setFeed(axis) {
+    if (axis && !this.#trainRuns()) return false;
     if (axis === 'x' && !this.gear.cross) { this.emit('blocked', { id: 'noCross' }); return false; }
     if (axis && this.halfNut) { this.emit('blocked', { id: 'nutLocked' }); return false; }
     if (axis === 'z' && this.spec.fixedNut && this.feedAxis !== 'z') this.#meshLeadScrew();
@@ -187,6 +263,7 @@ export class Lathe extends Emitter {
   setHalfNut(on) {
     if (on && this.feedAxis) { this.emit('blocked', { id: 'feedLocked' }); return false; }
     if (on && this.spec.fixedNut) return this.setFeed('z');
+    if (on && !this.#trainRuns()) return false;
     if (on) this.#meshLeadScrew();
     this.halfNut = on;
     this.emit('control', { id: 'halfNut', value: on });

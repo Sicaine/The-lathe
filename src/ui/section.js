@@ -62,7 +62,7 @@ export function drawing(spec, { width = 340 } = {}) {
     let txt, z, r, below = false;
     if (f.t === 'od') { txt = `Ø${num(f.d, f.d % 1 ? 2 : 0)}${tol(f)}`; z = (f.a + f.b) / 2; r = f.d / 2; }
     else if (f.t === 'groove') { txt = `Ø${num(f.d, f.d % 1 ? 1 : 0)}`; z = (f.a + f.b) / 2; r = f.d / 2; }
-    else if (f.t === 'thread') { txt = `M${f.d}×${num(f.p, 1)}`; z = (f.a + f.b) / 2; r = f.d / 2; below = f.inside; }
+    else if (f.t === 'thread') { txt = f.name ?? `M${f.d}×${num(f.p, 1)}`; z = (f.a + f.b) / 2; r = f.d / 2; below = f.inside; }
     else if (f.t === 'bore') { txt = `Ø${f.d}${tol(f)}`; z = (f.a + f.b) / 2; r = f.d / 2; below = true; }
     else if (f.t === 'taper') { txt = `1:10 · α/2 = ${num(f.angle, 2)}°`; z = (f.a + f.b) / 2; r = f.db / 2; }
     else if (f.t === 'chamfer') { txt = `${num(f.size, f.size % 1 ? 1 : 0)}×45°`; z = f.z + f.dir * f.size / 2; r = f.d / 2 - f.size / 2; }

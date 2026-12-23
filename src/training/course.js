@@ -1,4 +1,5 @@
 import { minStickOut } from '../machines/specs.js';
+import { goodPlay, sameTrain } from '../sim/drive.js';
 import { evaluate } from './inspect.js';
 import { PARTS } from './parts.js';
 
@@ -32,6 +33,7 @@ export const STEP = {
   start: () => ({ k: 'start', hl: 'lever', test: (a) => a.lathe.spinning && a.lathe.guard }),
   touch: () => ({ k: 'touch', hl: 'x', test: (a) => !!a.lathe.tool?.dro?.setX }),
   thread: (p) => ({ k: 'gear', v: { p }, hl: 'feedgear', go: 'head', test: (a) => Math.abs(a.lathe.gear.pitch - p) < 0.01 }),
+  wheels: (n) => ({ k: 'wheels', v: { n }, hl: 'cover', sheet: 'drive', test: (a) => { const d = a.lathe.drive; return !!d && !d.open && d.clamped && goodPlay(d.play) && a.lathe.spec.drive.rows.some((r) => r.inch && r.p === n && sameTrain(r.t, d.t)); } }),
   nut: () => ({ k: 'nut', hl: 'halfNut', test: (a) => a.lathe.halfNut || (a.lathe.spec.fixedNut && a.lathe.feedAxis === 'z') }),
   swivel: (deg) => ({ k: 'swivel', v: { deg }, hl: 'compAngle', sheet: 'swivel', test: (a) => Math.abs(Math.abs(a.lathe.compAngle) - deg) < 0.06 }),
   tail: (op, d) => ({ k: `tail.${op}`, v: { d }, hl: 'tailTool', go: 'tail', sheet: 'tail', test: (a) => a.lathe.tail.tool?.op === op && (!d || a.lathe.tail.tool.d === d) }),
@@ -72,4 +74,5 @@ export const COURSE = [
   { id: 'e18', phase: 4, parts: ['e18'], steps: [...setup('e18'), S.tool('rough', 'finish'), S.touch(), S.tool('chamfer'), S.tool('part'), S.deliver('e18')] },
   { id: 'e19', phase: 4, parts: ['e19'], steps: [S.take(PARTS.e19.stock), S.deliver('e19')] },
   { id: 'e20', phase: 4, parts: ['e20a', 'e20b', 'e20c'], steps: [S.deliver('e20a'), S.deliver('e20b'), S.deliver('e20c')] },
+  { id: 'e21', phase: 4, parts: ['e21'], steps: [...setup('e21'), S.tool('rough', 'finish'), ...F('e21', 0), S.tool('groove'), ...F('e21', 2, 3), S.tool('chamfer'), ...F('e21', 4), S.wheels(16), S.tool('thread'), S.thread(25.4 / 16), S.nut(), ...F('e21', 1), S.deliver('e21')] },
 ];

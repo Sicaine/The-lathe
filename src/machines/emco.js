@@ -1,5 +1,6 @@
 import { MAT, PAT, mat } from '../gfx/builder.js';
-import { MachineModel, P, T, rotX, rotZ, cylShieldGlass } from './model.js';
+import { DriveView } from './drive.js';
+import { HALF, MachineModel, P, T, rotX, rotY, rotZ, cylShieldGlass } from './model.js';
 
 const RED = mat(0xc4141b, 0.28, 0, PAT.paint), WHITE = mat(0xf1f2f1, 0.36, 0, PAT.paint), DARK = mat(0x33363a, 0.5, 0, PAT.paint), NAVY = mat(0x1f2c44, 0.4, 0, PAT.paint);
 
@@ -41,6 +42,10 @@ export function emcomat(kit, spec) {
   const Z = F + 11;
   m.addLever('ab', R, -222, 66, Z, [0.45, -0.45], { len: 82, hub: 26, ball: 12, tilt: 0.25, hubMat: MAT.black }); m.addLever('r12', R, -112, 66, Z, [0.45, -0.45], { len: 82, hub: 26, ball: 12, tilt: 0.25, hubMat: MAT.black });
   m.addKnob('feedDir', -222, -34, Z, ['←', '→'], { r: 26, span: 180, kind: 'toggle' }); m.addKnob('eh', -222, -126, Z, ['E', 'F', 'G', 'H'], { r: 26 }); m.addKnob('n37', -112, -126, Z, ['3', '4', '5', '6', '7'], { r: 26 });
+  m.drive = new DriveView(m, {
+    x: -431, depth: 56, color: WHITE, arm: 215, timing: [122, -92, 26], poly: [[-204, -ch - 184], [F - 2, -ch - 184], [F + 4, -44], [F - 4, 112], [F - 26, 128], [-178, 134], [-204, 122]],
+    build(b) { b.push(rotY(-HALF)); b.mat(MAT.satin).tube(0, 8, 36, 25, 40, 1); b.mat(MAT.black).cyl(0, 2, 25.5, 32, 0); b.pop(); },
+  });
   const top = -ch - 215;
   R.add(kit.node('base', (b) => {
     const y0 = -spec.axisHeight, zf = 262;

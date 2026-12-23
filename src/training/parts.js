@@ -6,7 +6,7 @@
  * bore     inside diameter between a and b
  * step     position of a shoulder
  * len      total length
- * thread   metric thread between a and b (inside: internal)
+ * thread   metric thread between a and b (inside: internal), `name` for inch sizes
  * taper    cone from diameter da at a to db at b
  * chamfer  chamfer of `size` x 45° starting at z towards larger z (dir 1) or smaller (dir -1)
  * groove   bottom diameter of a groove
@@ -18,6 +18,7 @@ const step = (z, tol = 0.2) => ({ t: 'step', z, tol: [-tol, tol] });
 const len = (v, tol = 0.2) => ({ t: 'len', v, tol: [-tol, tol] });
 const chamfer = (z, d, size, dir = 1) => ({ t: 'chamfer', z, d, size, dir });
 const thread = (a, b, d, p, inside = false) => ({ t: 'thread', a, b, d, p, inside });
+const inch = (a, b, name, d, n) => ({ ...thread(a, b, d, 25.4 / n), name });
 const groove = (a, b, d, lo = -0.3, hi = 0.3) => ({ t: 'groove', a, b, d, tol: [lo, hi] });
 const ra = (z, max) => ({ t: 'ra', z, max });
 const face = () => ({ t: 'face' });
@@ -47,6 +48,7 @@ export const PARTS = {
   e20a: { stock: { material: '42crmo4', shape: 'round', d: 50, l: 100 }, stick: 60, L: 99, raw: 50, features: [face(), thread(1.5, 12, 20, 1.5), groove(12, 15, 17.5), od(15, 45, 24.98, -0.02, 0.01), step(45), chamfer(0, 20, 1.5)] },
   e20b: { stock: { material: 'cuzn39pb3', shape: 'round', d: 40, l: 70 }, stick: 45, L: 28, raw: 40, features: [len(28, 0.2), od(1, 27, 36), bore(1, 27, 25, 0.01, 0.05), runout(14, 14, 0.05, true)] },
   e20c: { stock: { material: 'cuzn39pb3', shape: 'hex', d: 32, l: 70 }, stick: 40, L: 16, raw: 32, hex: true, features: [len(16, 0.3), thread(2, 14, 20, 1.5, true)] },
+  e21: { stock: { material: 's11smn30', shape: 'round', d: 25, l: 100 }, stick: 60, L: 99, raw: 25, features: [face(), inch(1, 22, '3/4″-16 UNF', 19.05, 16), groove(22, 25, 16.6), step(25), chamfer(0, 19.05, 1.5)] },
 };
 for (const [id, p] of Object.entries(PARTS)) if (p) p.id = id;
 

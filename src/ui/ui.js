@@ -6,6 +6,7 @@ import { console_, monitor, topBar } from './hud.js';
 import { SHEETS } from './sheets.js';
 
 const REFRESH = new Set(['load', 'unload', 'tool', 'tailTool', 'toolBreak', 'toolWorn', 'clamp', 'parted', 'recovered', 'supported']);
+const DRIVE = new Set(['cover', 'quadrant', 'wheel', 'tension', 'belt']);
 const ALIAS = { speed: 'g', feedgear: 'f' };
 
 /** Page layout around the 3D view: panels, side sheet, messages and dialogs. */
@@ -44,6 +45,7 @@ export class UI {
   open(name) {
     this.#uncover(); if (this.name !== name) this.#leave(); this.name = name; this.refresh(true);
     if (name === 'center' && this.app.lathe.wp) { this.app.goto('work'); }
+    if (name === 'drive') this.app.goto('drive');
     if (name === 'chuck' && !['machine', 'work'].includes(this.app.station)) this.app.goto('work');
     this.app.cam.goalShift[0] = this.root.clientWidth > 900 ? Math.min(0.5, this.sheet.offsetWidth / Math.max(1, this.view.clientWidth)) : 0; this.app.wake(1);
   }
@@ -55,8 +57,8 @@ export class UI {
     this.sheet.hidden = false; this.sheet.dataset.name = this.name; if (!fresh) body.scrollTop = old; live.tick();
   }
   #lathe(e) {
-    if (REFRESH.has(e.type)) this.refresh();
-    const msg = { blocked: [`block.${e.id}`, 'warn'], violation: [`viol.${e.id}`, 'bad'], toolBreak: [`break.${e.cause}`, 'bad'], toolWorn: ['ev.toolWorn', 'warn'], drillPacked: ['ev.drillPacked', 'warn'], stall: ['ev.stall', 'bad'], parted: ['ev.parted', 'ok'], supported: ['ev.supported', 'ok'], touch: [`ev.touch.${e.what}`, 'info'], stopHit: ['ev.stopHit', 'info'] }[e.type];
+    if (REFRESH.has(e.type) || (this.name === 'drive' && e.type === 'control' && DRIVE.has(e.id))) this.refresh();
+    const msg = { blocked: [`block.${e.id}`, 'warn'], violation: [`viol.${e.id}`, 'bad'], toolBreak: [`break.${e.cause}`, 'bad'], toolWorn: ['ev.toolWorn', 'warn'], drillPacked: ['ev.drillPacked', 'warn'], stall: ['ev.stall', 'bad'], parted: ['ev.parted', 'ok'], supported: ['ev.supported', 'ok'], touch: [`ev.touch.${e.what}`, 'info'], stopHit: ['ev.stopHit', 'info'], feedFlipped: ['ev.feedFlipped', 'info'] }[e.type];
     if (msg) this.toast(t(msg[0]), msg[1]);
   }
   toast(text, level = 'info') {
@@ -73,7 +75,7 @@ export class UI {
   // --- pointing at controls -------------------------------------------------
   highlight(id) {
     const s = this.app.lathe.spec, k = ALIAS[id] ? s.selectors.find((q) => q.group === (id === 'speed' ? 'speed' : 'feed')).id : id === 'halfNut' && s.fixedNut ? 'feed' : id;
-    this.target = this.app.control(k); this.until = performance.now() + 9000; this.ring.firstChild.textContent = t(`ctl.${id}`) === `ctl.${id}` ? '' : t(`ctl.${id}`);
+    this.target = this.app.control(k) ?? this.app.control('cover'); this.until = performance.now() + 9000; this.ring.firstChild.textContent = t(`ctl.${id}`) === `ctl.${id}` ? '' : t(`ctl.${id}`);
     document.querySelectorAll('.glow').forEach((e) => e.classList.remove('glow')); for (const e of document.querySelectorAll(`[data-ctl="${id}"],.w-${id}`)) { e.classList.add('glow'); setTimeout(() => e.classList.remove('glow'), 9000); }
     this.app.wake(1);
   }
