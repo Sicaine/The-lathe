@@ -17,7 +17,7 @@ function calc(app) {
   const mid = () => { const [a, b] = MATERIALS[s.m].vc[s.g]; s.vc = Math.round((a + b) / 2); live.tick(); };
   const rg = (k, min, max) => { const i = h('input', { type: 'range', min, max, 'aria-label': k, oninput: (e) => { s[k] = +e.target.value; live.tick(); } }); live.watch(() => s[k], (v) => { i.value = v; }); return i; };
   mid();
-  return h('div.calc', h('div.row', mk('m', Object.keys(MATERIALS), (v) => MATERIALS[v].name), mk('g', ['hss', 'p25', 'k10'], (v) => ({ hss: 'HSS', p25: 'HM P25', k10: 'HM K10' }[v]))),
+  return h('div.calc', h('div.row', mk('m', Object.keys(MATERIALS), (v) => MATERIALS[v].name), mk('g', ['hss', 'p25', 'k10'], (v) => t(`grade.${v}.name`))),
     h('label', live.text('span', () => `d = ${s.d} mm`), rg('d', 5, 100)), h('label', live.text('span', () => `vc = ${s.vc} m/min`), rg('vc', 10, 400)),
     h('p.formula', 'n = vc · 1000 / (π · d)'), h('p.result', live.text('b', () => `n = ${num(Math.round(rpmFor(s.vc, s.d)), 0)} ${t('u.rpm')}`)), live.text('p.note', () => { const [a, b] = MATERIALS[s.m].vc[s.g], n = rpmFor(s.vc, s.d); return `${t('calc.window', { a, b })} ${s.vc < a ? t('calc.low') : s.vc > b ? t('calc.high') : t('calc.ok')} ${n > app.maxRpm ? t('calc.max', { n: Math.round(app.maxRpm), m: spec.short }) : ''}`; }));
 }

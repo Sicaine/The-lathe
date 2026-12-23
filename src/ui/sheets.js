@@ -43,7 +43,7 @@ export function rack(app, ui, live) {
 }
 function card(id) {
   const m = MATERIALS[id];
-  return h('div.matcard', h('p', t(`mat.${id}`)), h('dl', h('div', h('dt', t('mat.hb')), h('dd', `${m.hb} HB`)), h('div', h('dt', t('mat.kc')), h('dd', `${m.kc11} N/mm²`)), h('div', h('dt', 'vc HSS'), h('dd', m.vc.hss.join('–'))), h('div', h('dt', 'vc HM'), h('dd', (m.group === 'steel' || m.group === 'stainless' ? m.vc.p25 : m.vc.k10).join('–'))), h('div', h('dt', t('mat.chip')), h('dd', t(`chip.${m.chip}`)))));
+  return h('div.matcard', h('p', t(`mat.${id}`)), h('dl', h('div', h('dt', t('mat.hb')), h('dd', `${m.hb} HB`)), h('div', h('dt', t('mat.kc')), h('dd', `${m.kc11} N/mm²`)), h('div', h('dt', 'vc HSS'), h('dd', m.vc.hss.join('–'))), h('div', h('dt', t('mat.vc.hm')), h('dd', (m.group === 'steel' || m.group === 'stainless' ? m.vc.p25 : m.vc.k10).join('–'))), h('div', h('dt', t('mat.chip')), h('dd', t(`chip.${m.chip}`)))));
 }
 
 // --- chuck -------------------------------------------------------------------
@@ -111,14 +111,14 @@ export function center(app, ui, live) {
 export function tools(app, ui, live) {
   const L = app.lathe, want = app.trainer.nextStep?.v?.types ?? [], sel = app.tools.find((q) => q.id === ui.state.tool) ?? L.tool ?? app.tools[0], T = TOOL_TYPES[sel.type], mat = app.workMaterial;
   const grid = h('div.toolgrid', app.tools.map((q) => h('button', { type: 'button', class: `${q === sel ? 'on' : ''} ${want.includes(q.type) ? 'want' : ''} ${q === L.tool ? 'in' : ''}`, 'aria-pressed': String(q === sel), title: t(`tool.${q.type}`), onclick: () => { ui.state.tool = q.id; ui.refresh(); } }, h('i', { html: toolIcon(q) }), h('b', q.id), h('span', t(`tool.${q.type}`)), live.cls(h('i.w'), 'bad', () => q.wear > 0.7 || q.broken))));
-  const opt = (k, list, name) => list?.length > 1 && field(t(`tool.${k}`), live.seg(list.map((v) => [v, name(v)]), () => sel[k], (v) => { const n = app.vary(sel, { [k]: v }); ui.state.tool = n.id; ui.refresh(); }));
+  const opt = (k, list, name, cls) => list?.length > 1 && field(t(`tool.${k}`), live.seg(list.map((v) => [v, name(v)]), () => sel[k], (v) => { const n = app.vary(sel, { [k]: v }); ui.state.tool = n.id; ui.refresh(); }, cls));
   const d = Math.max(5, app.trainer.activeSpec?.stock.d ?? app.lathe.wp?.part.stock.d ?? 30), row = (fin) => { const r = recommend(sel, mat, fin, app.lathe.spec); const n = Math.min(app.maxRpm, rpmFor(r.vc, d)); return h('tr', h('th', t(fin ? 'rec.finish' : 'rec.rough')), h('td', num(r.vc, 0)), h('td', num(feedFor(r, app.lathe.spec, n), 2)), h('td', num(r.ap, 2)), h('td', num(Math.round(n / 10) * 10, 0))); };
   const g = GRADES[sel.grade], turning = ['turn', 'bore'].includes(sel.op);
   const hgt = () => sel.height;
   return [grid, h('div.toolhead', h('h4', `${sel.id} · ${t(`tool.${sel.type}`)}`), h('p', t(`tool.${sel.type}.t`))),
     sel.broken && h('p.alarm', t('tool.broken')), !sel.broken && sel.wear > 0.7 && h('p.alarm', t('tool.worn')),
     h('div.row', sel === L.tool ? h('span.tag', t('tool.mounted')) : btn(t('tool.mount'), () => { if (app.mountTool(sel)) ui.refresh(); }, { cls: 'primary', ico: 'tool' }), btn(t('tool.edge'), () => { const n = app.vary(sel, {}); ui.state.tool = n.id; ui.refresh(); }, { title: t('tool.edge.t') })),
-    h('div.fields', opt('grade', T.grades, (v) => GRADES[v].name.replace(/ \(.*/, '')), h('p.note', `${t(`grade.${sel.grade}`)} `, h('b', t('grade.data', { hv: g.hv, temp: g.maxTemp }))),
+    h('div.fields', opt('grade', T.grades, (v) => t(`grade.${v}.name`), 'wrap'), h('p.note', `${t(`grade.${sel.grade}`)} `, h('b', t('grade.data', { hv: g.hv, temp: g.maxTemp }))),
       turning && opt('nose', T.nose, (v) => `R${num(v, 1)}`), turning && h('p.note', t('nose.t')), opt('rake', T.rake, (v) => `${v}°`), T.rake?.length > 1 && h('p.note', t(sel.rake > 9 ? 'rake.high' : sel.rake < 0 ? 'rake.neg' : 'rake.mid')), opt('width', T.width, (v) => `${v} mm`), opt('bar', T.bar, (v) => `Ø${v}`), T.bar && h('p.note', t('bar.t'))),
     h('h4', t('height')), h('p.note', t('height.t')),
     h('div.height', range(live, { min: -1, max: 1, step: 0.05, digits: 2, get: hgt, set: (v) => { if (L.spinning) { L.violate('toolRunning'); return; } sel.height = v; app.wake(); live.tick(); }, label: t('height.now') }), btn(t('height.auto'), () => { if (!L.spinning) { sel.height = 0; app.sound.clack(); app.wake(); live.tick(); } })),

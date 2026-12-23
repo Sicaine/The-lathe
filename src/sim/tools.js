@@ -1,12 +1,13 @@
 /**
  * Cutting materials ("grades"). They decide how hard, how tough and how heat
- * resistant an edge is, independent of the tool shape.
+ * resistant an edge is, independent of the tool shape. Their names are labels:
+ * `grade.<id>.name` in the language files.
  */
 export const GRADES = {
-  hss: { name: 'HSS-Co', hv: 900, hrc: 66, tough: 1.0, maxTemp: 600, taylor: 0.125, sharp: 1.0, color: [0.62, 0.62, 0.64], rough: 0.28 },
-  p25: { name: 'HM P25 (TiCN)', hv: 1550, hrc: 92, tough: 0.62, maxTemp: 1000, taylor: 0.25, sharp: 0.55, color: [0.72, 0.56, 0.2], rough: 0.32 },
-  k10: { name: 'HM K10', hv: 1750, hrc: 93, tough: 0.45, maxTemp: 900, taylor: 0.22, sharp: 0.9, color: [0.4, 0.4, 0.42], rough: 0.3 },
-  cermet: { name: 'Cermet', hv: 1650, hrc: 92.5, tough: 0.28, maxTemp: 1100, taylor: 0.3, sharp: 0.75, color: [0.52, 0.5, 0.47], rough: 0.25 },
+  hss: { hv: 900, hrc: 66, tough: 1.0, maxTemp: 600, taylor: 0.125, sharp: 1.0, color: [0.62, 0.62, 0.64], rough: 0.28 },
+  p25: { hv: 1550, hrc: 92, tough: 0.62, maxTemp: 1000, taylor: 0.25, sharp: 0.55, color: [0.72, 0.56, 0.2], rough: 0.32 },
+  k10: { hv: 1750, hrc: 93, tough: 0.45, maxTemp: 900, taylor: 0.22, sharp: 0.9, color: [0.4, 0.4, 0.42], rough: 0.3 },
+  cermet: { hv: 1650, hrc: 92.5, tough: 0.28, maxTemp: 1100, taylor: 0.3, sharp: 0.75, color: [0.52, 0.5, 0.47], rough: 0.25 },
 };
 
 /**
