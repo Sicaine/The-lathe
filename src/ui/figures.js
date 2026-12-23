@@ -1,4 +1,5 @@
 import { num, t } from '../i18n/index.js';
+import { tourOf } from '../machines/tour.js';
 import { MATERIALS } from '../sim/materials.js';
 import { rpmFor } from '../sim/tools.js';
 import { Live, btn, h } from './dom.js';
@@ -8,8 +9,7 @@ export const FIGURES = { tour, calc, vernier, edge, axes, chips, tolerance, gaug
 
 /** Click a machine part to be shown where it is. */
 function tour(app, ui) {
-  const list = [['lever', 'machine'], ['estop', 'head'], ['guard', 'head'], ['chuck', 'work'], ['speed', 'head'], ['feedgear', 'head'], ['toolpost', 'work'], ['z', 'apron'], ['x', 'apron'], ['comp', 'apron'], ['feed', 'apron'], ['halfNut', 'apron'], ['tailMove', 'tail'], ['quill', 'tail'], ['tailLock', 'tail']];
-  return h('ul.tour', list.map(([id, st]) => h('li', h('button', { type: 'button', onclick: (e) => { app.goto(st); ui.highlight(id); e.currentTarget.parentNode.classList.add('seen'); } }, h('b', t(`ctl.${id}`)), h('span', t(`ctl.${id}.t`))))));
+  return h('ul.tour', tourOf(app.lathe.spec, app.model.controls).map((id) => h('li', h('button', { type: 'button', onclick: (e) => { ui.point(id); e.currentTarget.parentNode.classList.add('seen'); } }, h('b', t(`ctl.${id}`)), h('span', t(`ctl.${id}.t`))))));
 }
 function calc(app) {
   const live = new Live(), s = { m: 'c45', g: 'p25', d: 40, vc: 120 }, spec = app.lathe.spec;

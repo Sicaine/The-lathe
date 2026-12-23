@@ -1,5 +1,6 @@
 import { dialStep } from '../machines/specs.js';
 import { t } from '../i18n/index.js';
+import { nameOf } from '../machines/tour.js';
 import { pick, toScreen } from '../world/picker.js';
 import { M4 } from '../core/math.js';
 
@@ -48,12 +49,15 @@ export function bindInput(app, ui, cv) {
     drag = { c, x: e.clientX, y: e.clientY, moved: 0, button: e.button, shift: e.shiftKey, a: c?.kind === 'wheel' ? angle(e, c) : 0, cam: !c || !['wheel', 'slide', 'pot'].includes(c.kind) };
     if (free() && FREE.has(c?.id) && e.button === 0) { const g = ground(e); if (g) drag.free = { at: g, car: L().car, cross: L().cross }; }
   });
+  /** Zoom towards a point on the page. */
+  const zoom = (f, [px, py]) => { const r = cv.getBoundingClientRect(); app.cam.zoom(f, [(px - r.left) / r.width, (py - r.top) / r.height], r.width / r.height); };
+  const middle = () => { const [a, b] = [...pointers.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
   const span = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
   cv.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
     if (!p) { if (app.playing && e.pointerType === 'mouse') show(find(e), e); return; }
     const dx = e.clientX - p[0], dy = e.clientY - p[1]; pointers.set(e.pointerId, [e.clientX, e.clientY]); if (!drag) return;
-    if (pointers.size === 2) { const s = span(); app.cam.zoom(pinch / Math.max(20, s)); pinch = s; app.cam.pan(dx * 0.5, dy * 0.5); app.wake(); return; }
+    if (pointers.size === 2) { const s = span(); zoom(pinch / Math.max(20, s), middle()); pinch = s; app.cam.pan(dx * 0.5, dy * 0.5); app.wake(); return; }
     drag.moved += Math.hypot(dx, dy); const c = drag.c;
     if (c?.kind === 'wheel') { const a = angle(e, c); let d = a - drag.a; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; drag.a = a; L().jog(c.axis, (c.axis === 'x' ? -1 : 1) * (d / TAU) * L().spec.dial[c.axis] * (e.shiftKey ? 0.1 : 1)); return; }
     if (drag.free) { push(e); return; }
@@ -72,14 +76,14 @@ export function bindInput(app, ui, cv) {
   cv.addEventListener('pointerleave', () => show(null));
   cv.addEventListener('wheel', (e) => {
     e.preventDefault(); if (!app.playing) return; const c = find(e), s = Math.sign(e.deltaY), m = L();
-    if (c?.kind === 'wheel' && !e.ctrlKey) { const div = dialStep(m.spec, c.axis); m.jog(c.axis, (c.axis === 'x' ? 1 : -1) * s * div * (e.shiftKey ? 10 : 1)); } else if (c?.kind === 'pot') m.setPot(m.pot - s * 0.02); else if (c?.kind === 'selector') { const q = m.spec.selectors.find((k) => k.id === c.id); if (q) m.select(c.id, m.sel[c.id] - s); } else app.cam.zoom(Math.exp(e.deltaY * 0.0011));
+    if (c?.kind === 'wheel' && !e.ctrlKey) { const div = dialStep(m.spec, c.axis); m.jog(c.axis, (c.axis === 'x' ? 1 : -1) * s * div * (e.shiftKey ? 10 : 1)); } else if (c?.kind === 'pot') m.setPot(m.pot - s * 0.02); else if (c?.kind === 'selector') { const q = m.spec.selectors.find((k) => k.id === c.id); if (q) m.select(c.id, m.sel[c.id] - s); } else zoom(Math.exp(e.deltaY * 0.0011), [e.clientX, e.clientY]);
     app.wake();
   }, { passive: false });
 
   /** Name and state of the control under the mouse. */
   function show(c, e) {
     if (!ui.tip) return; // the start page has no panels yet
-    const id = c?.id; cv.style.cursor = c ? (c.kind === 'wheel' || (free() && FREE.has(id)) ? 'grab' : 'pointer') : ''; if (id !== hover) { hover = id; ui.tip.hidden = !c; if (c) { const s = L().spec.selectors.find((q) => q.id === id), name = s ? t(`ctl.${s.group === 'speed' ? 'speed' : 'feedgear'}`) : t(`ctl.${id === 'estop2' ? 'estop' : id}`); ui.tip.replaceChildren(h2(name), document.createTextNode(s ? ` ${s.positions[L().sel[id]]} · ${t('tip.selector')}` : c.kind === 'wheel' ? ` ${t('tip.wheel')}` : free() && FREE.has(id) ? ` ${t('tip.free')}` : '')); } }
+    const id = c?.id; cv.style.cursor = c ? (c.kind === 'wheel' || (free() && FREE.has(id)) ? 'grab' : 'pointer') : ''; if (id !== hover) { hover = id; ui.tip.hidden = !c; if (c) { const s = L().spec.selectors.find((q) => q.id === id), name = t(`ctl.${nameOf(id, L().spec)}`); ui.tip.replaceChildren(h2(name), document.createTextNode(s ? ` ${s.positions[L().sel[id]]} · ${t('tip.selector')}` : c.kind === 'wheel' ? ` ${t('tip.wheel')}` : free() && FREE.has(id) ? ` ${t('tip.free')}` : '')); } }
     if (c && e) { const [x, y] = at(e); ui.tip.style.transform = `translate(${Math.round(x + 14)}px,${Math.round(y + 16)}px)`; }
   }
   const h2 = (s) => { const b = document.createElement('b'); b.textContent = s; return b; };

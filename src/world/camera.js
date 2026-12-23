@@ -21,7 +21,12 @@ export class OrbitCamera {
     if (now) { this.at = [...at]; this.dist = dist; this.yaw = yaw; this.pitch = g.pitch; }
   }
   orbit(dx, dy) { this.k = 14; this.goal.yaw -= dx * 0.005; this.goal.pitch = clamp(this.goal.pitch + dy * 0.004, -0.35, 1.45); }
-  zoom(f) { this.k = 12; this.goal.dist = clamp(this.goal.dist * f, 130, 5200); }
+  /** Zoom towards the point of the picture at `x`, `y`, which stays where it is. */
+  zoom(f, [x, y] = [0.5, 0.5], aspect = 1.45) {
+    const g = this.goal, a = g.at, e = this.#end(aspect), old = g.dist, D = V3.len(V3.sub(e.eye, a)); this.k = 12; g.dist = clamp(old * f, 130, 5200);
+    const s = D * (1 - g.dist / old), dx = (2 * x - 1 + this.goalShift[0]) * e.w * s, dy = (1 - 2 * y + this.goalShift[1]) * e.h * s;
+    for (let k = 0; k < 3; k++) a[k] += e.x[k] * dx + e.y[k] * dy; this.#limit(a);
+  }
   pan(dx, dy) {
     this.k = 14; const s = this.dist * 0.0011, c = Math.cos(this.yaw), q = Math.sin(this.yaw), a = this.goal.at, sp = Math.sin(this.pitch);
     a[0] -= (dx * c + dy * q * sp) * s; a[2] -= (-dx * q + dy * c * sp) * s; a[1] += dy * Math.cos(this.pitch) * s; this.#limit(a);
@@ -42,14 +47,36 @@ export class OrbitCamera {
     this.shake *= Math.exp(-dt * 3.4); if (this.shake > 0.02) e = 9; else this.shake = 0;
     return e > 0.12;
   }
-  apply(r, aspect) {
+  /** Eye of a view, `n` adds a tremble. */
+  #eye({ at: a, yaw, pitch, dist }, aspect, n = () => 0) {
     // narrow views step back so that the subject still fits
-    const wide = clamp(1.45 / aspect, 1, 1.9), cp = Math.cos(this.pitch), D = this.dist * wide, a = this.at, s = this.shake;
-    const n = () => (s ? (Math.random() - 0.5) * s * this.dist * 0.012 : 0);
-    const eye = [a[0] + Math.sin(this.yaw) * cp * D + n(), a[1] + Math.sin(this.pitch) * D + n(), a[2] + Math.cos(this.yaw) * cp * D];
+    const D = dist * clamp(1.45 / aspect, 1, 1.9), cp = Math.cos(pitch);
+    const eye = [a[0] + Math.sin(yaw) * cp * D + n(), a[1] + Math.sin(pitch) * D + n(), a[2] + Math.cos(yaw) * cp * D];
     // walls: pull the eye back in along the line of sight
     let f = 1; const lim = [[ROOM.x[0] + 90, ROOM.x[1] - 90], [70, ROOM.y - 420], [ROOM.z[0] + 90, ROOM.z[1] - 90]];
     for (let i = 0; i < 3; i++) { const d = eye[i] - a[i]; if (eye[i] < lim[i][0]) f = Math.min(f, (lim[i][0] - a[i]) / d); if (eye[i] > lim[i][1]) f = Math.min(f, (lim[i][1] - a[i]) / d); }
-    r.camera(V3.lerp(a, eye, clamp(f, 0.05, 1)), a, FOV, clamp(D * 0.03, 6, 40), 12000, this.shift);
+    return V3.lerp(a, eye, clamp(f, 0.05, 1));
+  }
+  apply(r, aspect) {
+    const s = this.shake, n = () => (s ? (Math.random() - 0.5) * s * this.dist * 0.012 : 0), D = this.dist * clamp(1.45 / aspect, 1, 1.9);
+    r.camera(this.#eye(this, aspect, n), this.at, FOV, clamp(D * 0.03, 6, 40), 12000, this.shift);
+  }
+  /** The view at the end of the glide: eye, right and up, and half the picture at distance one. */
+  #end(aspect) {
+    const g = this.goal, eye = this.#eye(g, aspect), z = V3.norm(V3.sub(eye, g.at)), x = V3.norm(V3.cross([0, 1, 0], z)), h = Math.tan(FOV / 2);
+    return { eye, x, y: V3.cross(z, x), z, h, w: h * aspect };
+  }
+  /** Where a point will be at the end of the glide: [x, y] in parts of the picture and its distance. Null when behind the camera. */
+  spot(p, aspect) {
+    const e = this.#end(aspect), v = V3.sub(p, e.eye), d = -V3.dot(v, e.z); if (d < 1) return null;
+    return [(1 + V3.dot(v, e.x) / (d * e.w) - this.goalShift[0]) / 2, (1 - V3.dot(v, e.y) / (d * e.h) + this.goalShift[1]) / 2, d];
+  }
+  /** Move the view sideways until a point is at `x`, `y`, both in parts of the picture. */
+  bring(p, [x, y], aspect) {
+    for (let i = 0; i < 4; i++) { // more than once, because walls change the distance
+      const q = this.spot(p, aspect), e = this.#end(aspect), a = this.goal.at; if (!q) return;
+      const dx = (q[0] - x) * 2 * q[2] * e.w, dy = (y - q[1]) * 2 * q[2] * e.h;
+      for (let k = 0; k < 3; k++) a[k] += e.x[k] * dx + e.y[k] * dy; this.#limit(a);
+    }
   }
 }
