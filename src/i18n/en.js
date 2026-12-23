@@ -197,6 +197,7 @@ export default {
   'block.playLoose': 'The change gears hardly mesh. Set the play again.',
   'ev.feedFlipped': 'The feed now runs the other way. Set the direction again before you engage it.',
   'step.wheels': 'Fit the change gears for {n} threads per inch',
+  'draw.turned': 'Turned faces Ra {ra}',
   'feat.threadInch': 'Thread {name}, {a} to {b} mm',
   'note.commodor-180-gsd.e21': 'The Commodor cuts nearly every pitch with its levers alone, without changing wheels. Practise this chapter on **another machine**.',
   'note.emcomat-17d.e21': 'As delivered a toothed belt drives the feed. For this thread it comes off and wheels go on. Then the feed runs **the other way**: check the direction. Put the belt back on afterwards.',

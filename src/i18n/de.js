@@ -197,6 +197,7 @@ export default {
   'block.playLoose': 'Die Wechselräder greifen kaum. Stelle das Spiel neu ein.',
   'ev.feedFlipped': 'Der Vorschub läuft jetzt andersherum. Stelle die Richtung neu ein, bevor du ihn einschaltest.',
   'step.wheels': 'Stecke die Wechselräder für {n} Gänge pro Zoll auf',
+  'draw.turned': 'Gedrehte Flächen Ra {ra}',
   'feat.threadInch': 'Gewinde {name}, {a} bis {b} mm',
   'note.commodor-180-gsd.e21': 'Die Commodor schneidet fast jede Steigung allein mit den Hebeln, ohne Räder umzustecken. Übe dieses Kapitel an einer **anderen Maschine**.',
   'note.emcomat-17d.e21': 'Im Lieferzustand treibt ein Zahnriemen den Vorschub an. Für dieses Gewinde kommt er ab, und Räder kommen drauf. Danach läuft der Vorschub **andersherum**: Prüfe die Richtung. Leg den Riemen hinterher wieder auf.',
