@@ -7,6 +7,10 @@ const DTH = TAU / NT;
 const COS = Float32Array.from({ length: NT }, (_, i) => Math.cos(i * DTH));
 const SIN = Float32Array.from({ length: NT }, (_, i) => Math.sin(i * DTH));
 const EMPTY = 1e-3;
+/** Slices along the raw bar that carry a temperature. */
+const NODES = 48;
+
+const UP = new Float64Array(NODES); // scratch of conduct()
 
 let serial = 1;
 
@@ -32,7 +36,9 @@ export class Workpiece {
     /** Position of the bar axis against the spindle axis at the jaws + tilt per mm. */
     this.setup = { ex: 0, ey: 0, tx: 0, ty: 0 };
     this.centers = { left: 0, right: 0 }; // radius of centre holes
-    this.temps = new Float32Array(48).fill(20);
+    this.temps = new Float32Array(NODES).fill(20);
+    this.slices = { vol: new Float64Array(NODES), len: new Float64Array(NODES) };
+    this.stale = [0, this.n]; // cells changed since the slices were summed up
     this.dirty = [0, this.n];
     this.version = 0;
     this.maxR = 0;
@@ -75,6 +81,8 @@ export class Workpiece {
 
   mark(i0, i1) {
     this.version++;
+    if (!this.stale) this.stale = [i0, i1];
+    else { if (i0 < this.stale[0]) this.stale[0] = i0; if (i1 > this.stale[1]) this.stale[1] = i1; }
     if (!this.dirty) this.dirty = [i0, i1];
     else { if (i0 < this.dirty[0]) this.dirty[0] = i0; if (i1 > this.dirty[1]) this.dirty[1] = i1; }
   }
@@ -386,9 +394,60 @@ export class Workpiece {
     return (v * this.mat.rho) / 1e6;
   }
 
-  tempAt(z) {
-    const k = Math.min(47, Math.max(0, Math.floor((z / this.length) * 48)));
-    return this.temps[k];
+  // --- heat ----------------------------------------------------------------
+
+  node(z) { return Math.min(NODES - 1, Math.max(0, Math.floor((z / this.length) * NODES))); }
+
+  tempAt(z) { return this.temps[this.node(z)]; }
+
+  /** Metal left in each temperature slice: volume (mm³) and occupied length (mm). */
+  metal() {
+    const { n, R, dz, slices, stale } = this;
+    if (!stale) return slices;
+    this.stale = null;
+    const at = (k) => Math.round((k * n) / NODES);
+    for (let k = 0; k < NODES; k++) {
+      const a = at(k), b = at(k + 1);
+      if (b <= stale[0] || a >= stale[1]) continue;
+      let vol = 0, cells = 0;
+      for (let i = a; i < b; i++) {
+        let s = 0;
+        for (let t = 0; t < NT; t += 4) { const p = (t * n + i) * 2; s += R[p] * R[p] - R[p + 1] * R[p + 1]; }
+        if (s > EMPTY) { vol += s; cells++; }
+      }
+      slices.vol[k] = vol * 2 * DTH * dz; slices.len[k] = cells * dz;
+    }
+    return slices;
+  }
+
+  /** Heat capacity of a volume in J/K. */
+  capacity(vol) { return vol * (this.mat.rho / 1000) * this.mat.cp; }
+
+  /** Put heat (J) into the metal at z, or into the nearest slice that still has some. */
+  heat(z, joule) {
+    const { vol } = this.metal(), k = this.node(z);
+    for (let d = 0; d < NODES; d++) for (const i of [k - d, k + d]) {
+      if (vol[i] > 0) { this.temps[i] += joule / this.capacity(vol[i]); return; }
+    }
+  }
+
+  /**
+   * Let the heat flow along the bar for dt seconds. Slices exchange heat by
+   * their real cross-sections, so a thin neck passes little and none is created.
+   * Solved implicitly: a sliver at the end stays stable at any time step.
+   */
+  conduct(dt) {
+    const { vol, len } = this.metal(), T = this.temps, k = this.mat.k / 1000; // W/mmK
+    const half = (i) => (len[i] * len[i]) / (2 * vol[i]); // half length / cross-section
+    let left = 0, c = 0, d = 0;
+    for (let i = 0; i < NODES; i++) {
+      if (!(vol[i] > 0)) { T[i] = 20; UP[i] = left = c = d = 0; continue; }
+      const right = i < NODES - 1 && vol[i + 1] > 0 ? (k * dt) / (half(i) + half(i + 1)) : 0;
+      const cap = this.capacity(vol[i]), m = cap + left + right - left * c;
+      d = (cap * T[i] + left * d) / m; c = right / m;
+      UP[i] = c; T[i] = d; left = right;
+    }
+    for (let i = NODES - 2; i >= 0; i--) if (vol[i] > 0) T[i] += UP[i] * T[i + 1];
   }
 
   /** Thermal growth factor of a diameter at z. */
