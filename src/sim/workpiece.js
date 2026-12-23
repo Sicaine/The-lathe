@@ -324,6 +324,25 @@ export class Workpiece {
     return [(2 * x) / NT, (2 * y) / NT];
   }
 
+  /** Is this a machined outside surface all the way round, not the raw bar? */
+  turned(z) {
+    const q = this.surface(z);
+    // boring marks the same cells, so the size has to be below the bar as well
+    return q.knurl > 0 || (q.cut > 0.9 && this.outer(z).d < this.stock.d - 0.06);
+  }
+
+  /** Turned (or inside: hollow) stretches of even diameter as {a, b, d}, from the right. */
+  lands(inside = false, min = 1) {
+    const [z0, z1] = this.extent(), step = 0.25, out = [];
+    let c = null;
+    for (let z = z0 + step / 2; z < z1; z += step) {
+      const d = inside ? this.inner(z).d : this.outer(z, 1.2).d;
+      if (inside ? d < 1 : !this.turned(z)) { c = null; continue; }
+      if (c && Math.abs(d - c.d) < 0.03) { c.b = z; c.d = d; } else out.push((c = { a: z, b: z, d }));
+    }
+    return out.filter((q) => q.b - q.a >= min).reverse();
+  }
+
   /** Mean surface state 0..1 raw/cut and roughness Ra (µm) around z. */
   surface(z) {
     const c = Math.min(this.n - 1, Math.max(0, this.cell(z)));

@@ -154,6 +154,7 @@ export class MachineModel {
     this.fingers = [Math.PI, Math.PI / 3, -Math.PI / 3].map((an) => { const n = P.steadyFinger(kit), h = new Node(); h.an = an; h.add(n); n.h = h; this.steady.add(h); return n; });
     this.ind = P.indicator(kit); this.ind.visible = false; this.root.add(this.ind);
     this.ham = P.hammer(kit); this.ham.visible = false; this.root.add(this.ham);
+    this.cal = P.caliper(kit); this.cal.visible = false; this.root.add(this.cal);
     this.stop = kit.node('stop', (b) => { b.mat(MAT.dark).boxAt(-30, -ch - 24, f - 18, 30, 38, 34, 3); b.mat(MAT.satin).at(0, -ch - 6, f + 6, () => b.cyl(-6, 12, 6, 16, 1)); }); this.stop.visible = false; this.root.add(this.stop);
     this.coolant = kit.node('coolant', (b) => {
       b.mat(MAT.satin).rod(smooth([[150, -ch + 40, -f + 20], [150, 30, -f + 20], [138, 112, -88], [100, 134, -58], [60, 120, -40]]), 6, 12);

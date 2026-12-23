@@ -39,17 +39,17 @@ export class UI {
 
   /** Walk to a place and open what belongs there. */
   visit(id, quiet) {
-    this.#uncover(); this.app.goto(id); const s = { rack: 'rack', cabinet: 'tools', bench: 'measure', bin: 'bin', tail: 'tail' }[id];
+    this.#uncover(); this.app.goto(id === 'bench' && this.app.lathe.wp ? 'work' : id); const s = { rack: 'rack', cabinet: 'tools', bench: 'measure', bin: 'bin', tail: 'tail' }[id];
     if (s && !quiet) this.open(s); else if (!quiet && ['machine', 'head'].includes(id)) this.close();
   }
   open(name) {
     this.#uncover(); if (this.name !== name) this.#leave(); this.name = name; this.refresh(true);
     if (name === 'center' && this.app.lathe.wp) { this.app.goto('work'); }
     if (name === 'drive') this.app.goto('drive');
-    if (name === 'chuck' && !['machine', 'work'].includes(this.app.station)) this.app.goto('work');
+    if ((name === 'chuck' || (name === 'measure' && this.app.lathe.wp)) && !['machine', 'work'].includes(this.app.station)) this.app.goto('work');
     this.app.cam.goalShift[0] = this.root.clientWidth > 900 ? Math.min(0.5, this.sheet.offsetWidth / Math.max(1, this.view.clientWidth)) : 0; this.app.wake(1);
   }
-  #leave() { if (this.name === 'center') { this.app.centering = false; if (this.app.lathe.indicator) this.app.lathe.indicator = null; this.app.wake(1); } }
+  #leave() { if (this.name === 'measure') { this.app.caliper = null; this.app.wake(1); } if (this.name === 'center') { this.app.centering = false; if (this.app.lathe.indicator) this.app.lathe.indicator = null; this.app.wake(1); } }
   close() { this.#leave(); this.name = null; this.live = null; this.sheet.hidden = true; this.app.cam.goalShift[0] = 0; this.app.wake(1); }
   refresh(fresh) {
     if (!this.name) return; const live = this.live = new Live(), old = this.sheet.querySelector('.scrolly')?.scrollTop ?? 0, body = h('div.scrolly', SHEETS[this.name](this.app, this, live));
@@ -66,7 +66,7 @@ export class UI {
     const el = h('div.toast', { class: level }, rich(text)); el.timer = setTimeout(() => el.remove(), 3800 + text.length * 35); this.toasts.append(el); while (this.toasts.children.length > 3) this.toasts.firstChild.remove();
   }
   dialog(cls, ...body) { const d = h(`dialog.${cls}`, body); document.body.append(d); d.addEventListener('close', () => d.remove()); d.showModal(); return d; }
-  confirm(text, yes) { const d = this.dialog('ask', h('p', text), h('div.row', btn(t('cancel'), () => d.close()), btn(t('ok'), () => { d.close(); yes(); }, { cls: 'danger' }))); }
+  confirm(text, yes, label = t('ok')) { const d = this.dialog('ask', h('p', text), h('div.row', btn(t('cancel'), () => d.close()), btn(label, () => { d.close(); yes(); }, { cls: 'danger' }))); }
   accident(type) {
     const d = this.dialog('accident', h('small', t('acc.label')), h('h2', t(`acc.${type}`)), h('p', rich(t(`acc.${type}.what`))), h('h3', t('acc.real')), h('p', rich(t(`acc.${type}.real`))), h('h3', t('acc.avoid')), h('p', rich(t(`acc.${type}.avoid`))), btn(t('acc.clean'), () => d.close(), { cls: 'primary wide' }));
     d.addEventListener('close', () => { this.app.recover(); this.refresh(); });

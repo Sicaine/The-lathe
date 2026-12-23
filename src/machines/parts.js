@@ -312,3 +312,15 @@ export function hammer(k) {
     b.mat(mat(0xb98a55, 0.5, 0, PAT.wood)).rod([[0, 36, 10], [0, 36, 60], [0, 32, 250]], 9, 14, 12);
   });
 }
+/** Caliper held from above: origin at the fixed jaw, on the lower edge of the beam. */
+export function caliper(k) {
+  const n = k.node('caliper', (b) => {
+    b.mat(MAT.satin).boxAt(-1.8, 0, -14, 3.6, 16, 165, 0.6).prismX([[0, 0], [0, -40], [-4, -40], [-14, -12], [-14, 0]], -1.8, 1.8, 0.4);
+    b.mat(MAT.black); for (let i = 0; i <= 28; i++) b.boxAt(-1.95, 0.6, i * 5 - 0.2, 3.9, i % 2 ? 3 : 5, 0.4, 0.1);
+  });
+  n.slide = k.node('slide', (b) => {
+    b.mat(MAT.satin).prismX([[0, -1], [0, -40], [4, -40], [14, -12], [14, -1]], -1.8, 1.8, 0.4).boxAt(-3.4, -5, 0, 6.8, 5, 46, 1).boxAt(-3.4, 16, 0, 6.8, 3, 46, 1).boxAt(-3.4, -3, 0, 1.4, 20, 46, 0.5);
+    b.mat(MAT.dark).at(0, 21, 12, () => b.cylY(0, 5, 3, 16, 0.6)).at(0, -7, 38, () => b.cyl(-4, 4, 5, 20, 0.8));
+  });
+  n.add(n.slide); return n;
+}

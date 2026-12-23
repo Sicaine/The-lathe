@@ -242,7 +242,7 @@ export class App extends Emitter {
     if (L.cut.active && (L.cut.chipTemp > 600 || (L.coolant && L.cut.chipTemp > 330)) && Math.random() < dt * 9) this.chips.smoke(tip);
     if (this.model.screen && this.screen.draw(L, t, num)) this.wake(0.05);
     this.sound.update(L);
-    this.#hammer(dt);
+    this.#hammer(dt); this.#caliper();
     const moving = cam.update(dt), busy = L.spinning || L.cut.active || chips || this.flying || this.keys.size || Object.values(L.pending).some((v) => Math.abs(v) > 1e-4);
     this.awake -= dt;
     this.#adapt(dt, busy || moving);
@@ -273,6 +273,13 @@ export class App extends Emitter {
     const h = this.model.ham, L = this.lathe; h.visible = !!L.indicator && !!L.wp && !!this.centering; if (!h.visible) return;
     h.hit = Math.max(0, (h.hit ?? 0) - dt * 5); const r = L.wp.part.stock.d / 2, k = h.hit > 0 ? Math.sin(h.hit * Math.PI) : 0, z = Math.min(L.indicator.z - 8, L.wp.z0 + L.wp.part.extent()[1] - 6);
     h.set(T(z - 26, r + 6 + 26 * (1 - k), 6), M4.rotX(-0.35 * (1 - k)));
+  }
+  /** The caliper sits on the work where the measuring sheet reads it. */
+  #caliper() {
+    const c = this.model.cal, L = this.lathe, z = this.caliper ?? null; c.visible = z !== null && !!L.wp && !L.spinning; if (!c.visible) return;
+    const d = L.wp.part.outer(z, 1.2).d, k = Math.max(1, (d / 2 + 5) / 38); // longer jaws for thick bars
+    c.set(T(L.wp.z0 + z, 38 * k, d / 2), M4.rotY(Math.PI), M4.scale(1, k, 1)); // beam to the back, clear of the tool
+    c.slide.set(T(0, 0, d));
   }
   /** Matrices for every workpiece in the room. */
   #parts(dt, H) {
