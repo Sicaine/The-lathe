@@ -1,10 +1,11 @@
 import { M4 } from '../core/math.js';
 import { MAT, PAT, mat } from '../gfx/builder.js';
 import { Node } from '../gfx/renderer.js';
+import { twist } from '../machines/parts.js';
 import { MATERIALS } from '../sim/materials.js';
 
 const { translate: T, rotX, rotY, rotZ } = M4, HALF = Math.PI / 2;
-const WALL = mat(0xd9d8d2, 0.8, 0, PAT.wall), FRAME = mat(0x3d4348, 0.45, 0.2, PAT.paint), STEELBLUE = mat(0x2f4a5f, 0.42, 0, PAT.paint), OAK = mat(0xb88a58, 0.5, 0, PAT.wood), LOCKER = mat(0xd5d8d8, 0.4, 0, PAT.paint);
+const WALL = mat(0xe0dfda, 0.8, 0, PAT.wall), FRAME = mat(0x3d4348, 0.45, 0.2, PAT.paint), STEELBLUE = mat(0x2f4a5f, 0.42, 0, PAT.paint), OAK = mat(0xc6a27c, 0.5, 0, PAT.wood), LOCKER = mat(0xd5d8d8, 0.4, 0, PAT.paint);
 export const ROOM = { x: [-3900, 4300], z: [-2300, 3300], y: 3300 };
 
 /** Fixed places of the workshop, used for camera stations and picking. */
@@ -19,7 +20,7 @@ export class Workshop {
 
   #room() {
     const { x: [x0, x1], z: [z0, z1], y: h } = ROOM, k = this.kit, W = x1 - x0;
-    const floor = k.node('floor', (b) => { b.mat(mat(0x8b8e8d, 0.4, 0, PAT.floor)).boxAt(x0, -20, z0, W, 20, z1 - z0, 0.1); });
+    const floor = k.node('floor', (b) => { b.mat(mat(0xa5a8a7, 0.4, 0, PAT.floor)).boxAt(x0, -20, z0, W, 20, z1 - z0, 0.1); });
     floor.shadow = false;
     const shell = k.node('shell', (b) => {
       b.mat(WALL);
@@ -28,7 +29,7 @@ export class Workshop {
       b.boxAt(x0, 0, z0 - 200, W, lo, 200, 0.1); b.boxAt(x0, hi, z0 - 200, W, h - hi, 200, 0.1);
       let x = x0; for (const [a, c] of [...wins, [x1, x1]]) { b.boxAt(x, lo - 2, z0 - 200, a - x, hi - lo + 4, 199.5, 0.1); x = c; }
       b.boxAt(x0 - 200, 0, z0 - 200, 200, h, z1 - z0 + 200, 0.1); b.boxAt(x1, 0, z0 - 200, 200, h, z1 - z0 + 200, 0.1); b.boxAt(x0 - 200, 0, z1, W + 400, h, 200, 0.1);
-      b.mat(mat(0xdfe0de, 0.85)).boxAt(x0, h, z0, W, 60, z1 - z0, 0.1);
+      b.mat({ ...mat(0xf0f0ec, 0.85), pat: PAT.emissive, aux: 2 }).boxAt(x0, h, z0, W, 60, z1 - z0, 0.1);
       b.mat(mat(0x5d666c, 0.6, 0, PAT.paint)); for (const z of [z0 + 3]) b.boxAt(x0, 0, z - 3, W, 140, 8, 1); b.boxAt(x0, 0, z0, 8, 140, z1 - z0, 1); b.boxAt(x1 - 8, 0, z0, 8, 140, z1 - z0, 1);
       for (const [a, c] of wins) {
         b.mat(FRAME); const n = 3;
@@ -99,9 +100,9 @@ export class Workshop {
       b.mat(mat(0x3c4146, 0.5, 0.2, PAT.mesh)).boxAt(-w / 2, H + 120, -d / 2 - 10, w, 900, 14, 3); b.mat(FRAME).boxAt(-w / 2 - 20, H + 100, -d / 2 - 14, w + 40, 24, 24, 3).boxAt(-w / 2 - 20, H + 1010, -d / 2 - 14, w + 40, 24, 24, 3);
       // tools on the board
       const y0 = H + 180, z = -d / 2 + 12;
-      for (let i = 0; i < 9; i++) { b.push(T(-560 + i * 62, y0 + 610, z + 12), rotZ(-HALF)); b.mat(i < 4 ? mat(0x6a6055, 0.35, 0.9) : MAT.satin).cyl(0, 150 + (i % 5) * 32, 4 + i * 1.3, 18, 1); b.pop(); }
-      for (let i = 0; i < 6; i++) { const x = 60 + i * 92, L = 200 + i * 30; b.mat(MAT.chrome).boxAt(x - 8, y0 + 640 - L, z, 16, L, 7, 3); b.at(x, y0 + 640, z + 4, () => b.cylZ(-4, 5, 18 + i, 6, 1)); b.at(x, y0 + 640 - L, z + 4, () => b.cylZ(-4, 5, 16 + i, 24, 1)); }
-      b.mat(MAT.satin).at(-420, y0 + 130, z + 20, () => b.torus(110, 9, 40, 10)); b.at(-150, y0 + 130, z + 20, () => { b.cylZ(-10, 14, 105, 48, 2); b.mat(MAT.dark).cylZ(14, 15, 26, 28, 0.2); });
+      for (let i = 0; i < 9; i++) { b.push(T(-560 + i * 62, y0 + 610, z + 12), rotZ(-HALF)); const R = 4 + i * 1.3, L = 150 + (i % 5) * 32; b.mat(i < 4 ? mat(0x6a6055, 0.35, 0.9) : MAT.satin).cyl(0, L * 0.38, R, 18, 1); twist(b, L, L * 0.36, R); b.mat(MAT.dark).boxAt(12, -R - 4, -12, 9, R * 2 + 8, 11, 1); b.pop(); }
+      for (let i = 0; i < 6; i++) b.at(60 + i * 92, y0 + 640, z + 5, () => wrench(b, 11 + i * 2.6, 200 + i * 30));
+      b.mat(MAT.satin).at(-420, y0 + 130, z + 20, () => b.push(rotY(HALF)).torus(100, 8, 40, 10).pop()); b.at(-150, y0 + 130, z + 20, () => { b.cylZ(-10, 14, 105, 48, 2); b.mat(MAT.dark).cylZ(14, 15, 26, 28, 0.2); });
       for (let i = 0; i < 3; i++) { b.push(T(130 + i * 150, y0 + 210, z + 26)); b.mat(mat(0xc27b2f, 0.5)).cylY(0, 0.1, 1, 6, 0); b.mat(OAK).cylY(-210, -20, 13, 14, 2); b.mat([MAT.dark, mat(0xd8a24e, 0.5), MAT.brass][i]).push(rotZ(0)); b.cyl(-48, 48, 19, 26, 3); b.pop(); b.pop(); }
       // holders standing on the top
       for (let i = 0; i < 8; i++) { const x = -540 + i * 78; b.mat(mat(0x55575b, 0.36, 0.9, PAT.ground)).boxAt(x, H + 40, 40, 34, 62, 80, 2.5); b.mat(mat(0x2c2d30, 0.42, 0.85)).boxAt(x + 7, H + 70, 100, 20, 20, 90, 1.5); b.mat(i % 2 ? mat(0xb88f33, 0.3, 0.8) : MAT.satin).boxAt(x + 9, H + 86, 184, 13, 5, 13, 0.8); }
@@ -117,12 +118,12 @@ export class Workshop {
       b.mat(STEELBLUE); for (const x of [-L / 2 + 40, L / 2 - 120]) for (const z of [-d / 2 + 40, d / 2 - 110]) b.boxAt(x, 0, z, 80, H - 60, 70, 4);
       b.boxAt(-L / 2 + 60, 170, -d / 2 + 60, L - 120, 30, d - 130, 3); b.boxAt(-L / 2 + 130, H - 360, d / 2 - 90, 620, 300, 60, 5); b.mat(LOCKER); for (let i = 0; i < 2; i++) b.boxAt(-L / 2 + 142, H - 210 - i * 142, d / 2 - 34, 596, 134, 12, 4); b.mat(MAT.alu); for (let i = 0; i < 2; i++) b.boxAt(-L / 2 + 300, H - 120 - i * 142, d / 2 - 24, 280, 20, 16, 5);
       // granite plate, height gauge, vice
-      b.mat(mat(0x2e3033, 0.3, 0, PAT.cast)).boxAt(-330, H, -210, 560, 90, 380, 4); b.mat(MAT.satin).boxAt(120, H + 90, -140, 80, 26, 100, 4); b.boxAt(148, H + 110, -104, 22, 360, 12, 1); b.mat(MAT.dark).boxAt(126, H + 260, -112, 66, 70, 34, 4); b.mat(MAT.satin).boxAt(50, H + 262, -100, 90, 10, 12, 1);
+      b.mat(mat(0x3a3c3f, 0.3, 0, PAT.granite)).boxAt(-330, H, -210, 560, 90, 380, 4); heightGauge(b, k, 160, H + 90, -98);
       b.mat(mat(0x2a5b86, 0.45, 0, PAT.cast)); b.boxAt(-1000, H, 60, 170, 60, 200, 10); b.boxAt(-1010, H + 50, 110, 60, 90, 180, 8); b.boxAt(-900, H + 50, 110, 60, 90, 180, 8); b.mat(MAT.satin).boxAt(-951, H + 110, 112, 8, 32, 176, 1).boxAt(-900, H + 110, 112, 8, 32, 176, 1); b.push(T(-840, H + 80, 200)).cyl(0, 100, 14, 24, 2).pop(); b.push(T(-750, H + 80, 90)).cylZ(0, 220, 8, 16, 2).pop();
       // cloth, oil can, brush
       b.mat(MAT.red).push(T(-640, H, -210)); b.cylY(0, 90, 38, 28, 3); b.cylY(90, 130, 37, 28, 1, 8); b.mat(MAT.chrome).rod([[0, 128, 0], [30, 190, 20], [90, 210, 60]], 3.5, 10, 1.6); b.pop();
-      b.mat(MAT.black).boxAt(-190, H + 90, -40, 220, 5, 60, 2);
-      const cal = () => { b.mat(MAT.satin); b.boxAt(-180, H + 95, -20, 230, 4, 16, 0.6); b.boxAt(-180, H + 95, -4, 12, 4, 40, 0.8); b.boxAt(-146, H + 95.5, -26, 70, 6, 34, 1); b.boxAt(-146, H + 95.5, 6, 12, 5, 32, 0.8); }; b.at(0, 0, 20, cal);
+      b.mat(MAT.rubber).boxAt(-196, H + 90, -46, 250, 4, 74, 2);
+      b.at(-178, H + 94, -8, () => caliper(b, k));
     });
     this.bench.set(T(...PLACES.bench), rotY(-HALF)); this.root.add(this.bench); this.ctrl('bench', this.bench, [-L / 2, 0, -d / 2], [760, H + 500, d / 2]);
     // delivery bin (Euro container with foam)
@@ -164,4 +165,38 @@ export class Workshop {
     this.crate = k.node('crate', (b) => { b.mat(mat(0xc49a62, 0.7, 0, PAT.wood)); for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) { b.boxAt(-400, 20 + i * 82, s * 250 - 10, 800, 72, 20, 2); } b.boxAt(s * 390 - 10, 20, -240, 20, 318, 480, 2); } b.boxAt(-400, 8, -250, 800, 14, 500, 1); });
     this.crate.set(T(-2400, 0, -950)); this.crate.visible = false; this.root.add(this.crate);
   }
+}
+
+/** Combination spanner hanging from its ring, `w` = half jaw width. */
+function wrench(b, w, len) {
+  const R = w * 1.75, t = 4;
+  b.mat(MAT.chrome).push(rotY(-HALF)); b.revolve([[-t, w * 0.96], [-t, w * 1.5], [-t + 1, w * 1.6], [t - 1, w * 1.6], [t, w * 1.5], [t, w * 0.96], [-t, w * 0.96]], 40); b.pop();
+  b.mat(MAT.satin).prism([[-w * 0.62, -w * 1.5], [w * 0.62, -w * 1.5], [w * 0.5, -len * 0.5], [w * 0.7, -len + R], [-w * 0.7, -len + R], [-w * 0.5, -len * 0.5]], -t * 0.7, t * 0.7, 1.4);
+  // open jaw, turned by 15 degrees
+  const jaw = []; for (let i = 0; i <= 18; i++) { const a = -0.98 + (i / 18) * (Math.PI + 1.96); jaw.push([Math.cos(a) * R, Math.sin(a) * R]); }
+  jaw.push([-w * 0.92, -R * 0.82], [-w * 0.92, w * 0.35], [-w * 0.4, w * 0.75], [w * 0.4, w * 0.75], [w * 0.92, w * 0.35], [w * 0.92, -R * 0.82]);
+  b.mat(MAT.chrome).push(T(0, -len, 0), rotZ(0.26)); b.prism(jaw, -t, t, 1); b.pop();
+}
+
+/** Vernier caliper lying flat, jaws towards +z, beam along +x. */
+function caliper(b, k) {
+  const flat = mat(0xb9bbbd, 0.34, 1, PAT.ground), ink = { bg: '#c3c5c6' };
+  const slab = (poly, y0, y1) => { b.push(rotX(HALF)); b.prism(poly, -y1, -y0, 0.35); b.pop(); };
+  b.mat(flat); slab([[0, 0], [228, 0], [228, 16], [14, 16], [12, 56], [8, 56], [0, 26]], 0, 3.4); slab([[3, 0], [12, 0], [9, -20], [7, -20]], 0, 3.4);
+  const x = 40; // opening
+  slab([[x + 14, 16], [x + 78, 16], [x + 78, 23], [x + 28, 23], [x + 22, 56], [x + 18, 56], [x + 14, 24]], 0, 3.6); slab([[x + 14, -5], [x + 78, -5], [x + 78, 0], [x + 14, 0]], 0, 4.4); slab([[x + 16, 0], [x + 25, 0], [x + 21, -20], [x + 19, -20]], 0, 3.6);
+  b.mat(MAT.satin).boxAt(x + 14, 3.2, 11.5, 64, 1.2, 5, 0.3); b.at(x + 66, 5, 19.5, () => { b.mat(mat(0xa9abad, 0.35, 1, PAT.knurl)).cylZ(-3, 4, 5, 28, 0.5); }); b.mat(MAT.dark).at(x + 40, 4, -2.5, () => b.cylY(0, 4, 3, 16, 0.5));
+  const beam = k.atlas.add('calBeam', 1700, 72, (g, w, h) => { g.fillStyle = ink.bg; g.fillRect(0, 0, w, h); g.fillStyle = '#101214'; g.font = '600 26px "Barlow"'; g.textAlign = 'center'; for (let i = 0; i <= 150; i++) { const q = 20 + i * 11; g.fillRect(q - 1, h - (i % 10 ? (i % 5 ? 18 : 25) : 33), 2, 40); if (i % 10 === 0) g.fillText(String(i / 10), q, 28); } });
+  const vern = k.atlas.add('calVern', 640, 56, (g, w, h) => { g.fillStyle = ink.bg; g.fillRect(0, 0, w, h); g.fillStyle = '#101214'; g.font = '600 20px "Barlow"'; g.textAlign = 'center'; for (let i = 0; i <= 20; i++) { const q = 16 + i * 21; g.fillRect(q - 1, 0, 2, i % 2 ? 16 : 24); if (i % 2 === 0) g.fillText(String(i / 2), q, 44); } g.textAlign = 'left'; g.fillText('0,05 mm', 490, 38); });
+  b.at(143, 3.55, 9, () => { b.push(rotX(-HALF)); b.label(beam, 164, 7, flat); b.pop(); }); b.at(x + 46, 4.55, 14, () => { b.push(rotX(-HALF)); b.label(vern, 60, 4.8, flat); b.pop(); });
+}
+
+/** Digital height gauge on a cast foot. */
+function heightGauge(b, k, x, y, z) {
+  b.push(T(x, y, z)); b.mat(mat(0x3f4348, 0.45, 0.3, PAT.cast)).boxAt(-42, 0, -55, 84, 26, 110, 5); b.mat(MAT.satin).boxAt(-43, 0, -56, 86, 5, 112, 1);
+  b.mat(mat(0xb4b7ba, 0.3, 1, PAT.ground)).boxAt(-11, 26, -6, 22, 350, 12, 1); b.mat(MAT.dark).boxAt(-15, 370, -9, 30, 14, 18, 3);
+  for (let i = 0; i <= 60; i++) b.boxAt(-10, 40 + i * 5, 5.9, i % 10 ? (i % 2 ? 5 : 8) : 12, 0.5, 0.3, 0.05);
+  b.mat(mat(0x2a2d31, 0.4)).boxAt(-34, 168, -14, 68, 76, 34, 6); b.mat(mat(0xaeb9b0, 0.15)).boxAt(-25, 206, 19.4, 50, 26, 1.4, 1); b.at(0, 219, 21, () => k.text(b, '128,40', 17, { px: 50, weight: 600, color: '#15191b' }, mat(0xaeb9b0, 0.15)));
+  for (let i = 0; i < 3; i++) b.mat(i ? MAT.alu : mat(0xd98a1f, 0.4)).at(-17 + i * 17, 190, 20, () => b.cylZ(0, 2.4, 5.5, 20, 0.8));
+  b.mat(mat(0x9a9ca0, 0.35, 1, PAT.knurl)).at(34, 184, 0, () => b.cyl(0, 13, 9, 30, 1)); b.mat(MAT.satin).boxAt(-90, 176, -5, 60, 9, 10, 1); b.mat(mat(0x8d8f93, 0.25, 1)).prism([[-112, 176], [-88, 176], [-88, 181], [-106, 181]], -4, 4, 0.4); b.pop();
 }

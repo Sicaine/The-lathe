@@ -200,4 +200,13 @@ export default {
   'note.commodor-180-gsd.e21': 'The Commodor cuts nearly every pitch with its levers alone, without changing wheels. Practise this chapter on **another machine**.',
   'note.emcomat-17d.e21': 'As delivered a toothed belt drives the feed. For this thread it comes off and wheels go on. Then the feed runs **the other way**: check the direction. Put the belt back on afterwards.',
   'note.compact-5.e21': 'As delivered the feed gears are on. For threads they come off and change gears go on. There is no half nut. Leave the **coupling in** until the thread is finished and run back in **reverse**. Use 200 rpm, light cuts and put the feed gears back on afterwards.',
+  // shortcut of the simulation
+  'sw.free': 'Move carriage by mouse',
+  'free.tag': 'Simulation only',
+  'free.t': 'Drag the carriage along the bed or the cross slide across it. Only when the spindle stands still. A real lathe does not have this: there you turn the handwheels.',
+  'free.on': '**Simulation only:** you can now drag the carriage with the mouse. On a real lathe you turn the handwheel.',
+  'tip.free': 'drag to move (simulation only)',
+  'ctl.carMove': 'Carriage',
+  'ctl.carMove.t': 'Carries cross slide, top slide and tool along the bed',
+  'block.slideStill': 'Free moving works only when the spindle stands still and the feed is off.',
 };

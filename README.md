@@ -59,6 +59,10 @@ reads the same map, so what you see is what gets measured.
 Lengths are in millimetres. `x` points from the spindle nose to the tailstock,
 `y` up, `z` to the operator.
 
+Shortcuts that a real lathe does not have are marked as such on the screen: the
+carriage starts next to a newly clamped bar, and an option lets you drag it with
+the mouse (`place` and `slide` in `src/sim/lathe.js`).
+
 ### Add a machine
 
 1. Add an entry to `SPECS` in `src/machines/specs.js`: sizes, gear selectors and
@@ -83,6 +87,16 @@ its pitch.
 1. Copy `src/i18n/en.js` and `src/training/content/en.js` to `<code>.js` and
    translate them.
 2. Register both in `src/i18n/index.js`. The tests report missing labels.
+
+### How the picture is made
+
+At the start the renderer photographs the empty workshop from the place of the
+machine. That picture lights the scene and is what the metal reflects. Shadows
+come from two depth maps, a sharp one around the camera target and a coarse one
+of the whole room. Once nothing moves, 24 slightly shifted frames are averaged
+and drawing stops, so a still picture has clean edges and costs nothing. Under
+Settings > Picture quality, "Fast" switches this and the contact shadows off,
+"High" keeps the full resolution on a slow graphics card. "Automatic" adapts.
 
 ## Where the numbers come from
 

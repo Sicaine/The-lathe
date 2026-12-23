@@ -200,4 +200,13 @@ export default {
   'note.commodor-180-gsd.e21': 'Die Commodor schneidet fast jede Steigung allein mit den Hebeln, ohne Räder umzustecken. Übe dieses Kapitel an einer **anderen Maschine**.',
   'note.emcomat-17d.e21': 'Im Lieferzustand treibt ein Zahnriemen den Vorschub an. Für dieses Gewinde kommt er ab, und Räder kommen drauf. Danach läuft der Vorschub **andersherum**: Prüfe die Richtung. Leg den Riemen hinterher wieder auf.',
   'note.compact-5.e21': 'Im Lieferzustand sind die Vorschubräder drauf. Für Gewinde kommen sie ab, und Wechselräder kommen drauf. Es gibt keine Schlossmutter. Lass die **Kupplung drin**, bis das Gewinde fertig ist, und fahr im **Linkslauf** zurück. Nimm 200 1/min und leichte Schnitte. Steck die Vorschubräder hinterher wieder auf.',
+  // Abkürzung der Simulation
+  'sw.free': 'Schlitten per Maus schieben',
+  'free.tag': 'Nur Simulation',
+  'free.t': 'Zieh den Bettschlitten am Bett entlang oder den Planschlitten quer dazu. Geht nur bei stehender Spindel. An einer echten Maschine gibt es das nicht: Dort drehst du die Handräder.',
+  'free.on': '**Nur in der Simulation:** Du kannst den Schlitten jetzt mit der Maus ziehen. An der echten Maschine drehst du das Handrad.',
+  'tip.free': 'ziehen zum Schieben (nur Simulation)',
+  'ctl.carMove': 'Bettschlitten',
+  'ctl.carMove.t': 'Trägt Planschlitten, Oberschlitten und Werkzeug am Bett entlang',
+  'block.slideStill': 'Freies Schieben geht nur bei stehender Spindel und ausgeschaltetem Vorschub.',
 };

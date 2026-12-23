@@ -3,7 +3,7 @@ import { Emitter, clamp } from './core/events.js';
 import { M4 } from './core/math.js';
 import * as store from './core/store.js';
 import { Atlas } from './gfx/atlas.js';
-import { Node, Renderer, WorkView } from './gfx/renderer.js';
+import { Node, REFINE, Renderer, WorkView } from './gfx/renderer.js';
 import { num, t } from './i18n/index.js';
 import { buildMachine, fits, spec } from './machines/index.js';
 import { Kit } from './machines/parts.js';
@@ -16,7 +16,7 @@ import { Trainer } from './training/trainer.js';
 import { OrbitCamera } from './world/camera.js';
 import { Chips } from './world/chips.js';
 import { DroScreen } from './world/dro.js';
-import { PLACES, Workshop } from './world/workshop.js';
+import { PLACES, ROOM, Workshop } from './world/workshop.js';
 
 const T = M4.translate, BENCH_TOP = 970, BIN_SHOWN = 6;
 /** Closer camera places for a bench lathe: [eye, target]. */
@@ -43,18 +43,20 @@ export class App extends Emitter {
     this.tools = DEFAULT_TOOLS(); this.tailTools = new Map();
     this.items = []; this.hand = null; this.ordered = []; this.orders = [];
     this.delivered = []; this.views = new Map(); this.flying = null;
-    this.keys = new Set(); this.awake = 2; this.time = 0; this.station = 'machine'; this.playing = false; this.stats = { ms: 16, idle: false };
+    this.keys = new Set(); this.awake = 2; this.time = 0; this.station = 'machine'; this.playing = false; this.stats = { ms: 16, idle: false }; this.still = 0;
     this.trainer = new Trainer(this); this.coach = new Coach(this);
-    this.settings = { quality: 'auto', coach: true, muted: false, ...JSON.parse(localStorage.getItem('lathe.settings') ?? '{}') };
+    this.settings = { quality: 'auto', coach: true, muted: false, freeMove: false, ...JSON.parse(localStorage.getItem('lathe.settings') ?? '{}') };
     this.sound.mute(this.settings.muted); this.applyQuality();
     this.shop.setStock(this.stock);
+    new ResizeObserver(() => this.wake(0.2)).observe(canvas);
   }
   get stock() { return [...STANDARD_STOCK, ...this.ordered].slice(0, 24); }
   saveSettings() { localStorage.setItem('lathe.settings', JSON.stringify(this.settings)); }
   applyQuality() {
-    const q = this.settings.quality, dpr = Math.min(devicePixelRatio || 1, 2);
-    this.maxScale = q === 'low' ? Math.min(1, dpr * 0.75) : dpr;
-    Object.assign(this.r.quality, { scale: this.maxScale, ao: q !== 'low', bloom: q !== 'low', msaa: q === 'low' ? 2 : 4 });
+    const q = this.settings.quality, dpr = Math.min(devicePixelRatio || 1, 2), low = q === 'low', high = q === 'high';
+    this.maxScale = low ? Math.min(1, dpr * 0.75) : high ? Math.max(1.5, dpr) : dpr;
+    Object.assign(this.r.quality, { scale: this.maxScale, ao: !low, bloom: !low, msaa: low ? 2 : 4, deep: !low, taps: low ? 6 : high ? 18 : 12 });
+    this.stats.wait = 0;
     this.wake(1);
   }
   grade(tool) { return GRADES[tool.grade]; }
@@ -68,8 +70,7 @@ export class App extends Emitter {
     if (this.model) this.root.remove(this.model.root);
     if (!this.models[id]) {
       this.models[id] = buildMachine(id, this.kit);
-      if (this.r.atlas) this.r.gl.deleteTexture(this.r.atlas);
-      this.r.atlas = this.r.canvasTexture(this.atlas.canvas);
+      this.#lettering();
     }
     const m = this.model = this.models[id], L = this.lathe = new Lathe(spec(id)), s = m.style;
     this.root.add(m.root);
@@ -77,12 +78,14 @@ export class App extends Emitter {
     const tray = s.tray ?? { x: [-40, s.bedX1 ?? 900], z: [-f - 130, f + 190], y: H - L.spec.centerHeight - (s.bedH ?? 200) + 8 };
     if (this.chips) { this.chips.clear(); this.chips.tray = tray; } else this.chips = new Chips(this.r, tray);
     this.r.lamp = [250, H + 600, 250, 0.6];
-    this.shadowAll = true;
+    if (!this.r.probed) this.r.probe(this.shop.root, ROOM);
     if (m.screen) { this.screen.last = ''; this.screen.draw(L, t, num); m.screen.screen = this.screen.tex; }
     L.on('*', (type, d) => this.#event(type, d));
     this.controls = null; this.wake(2);
     this.emit('machine', { id });
   }
+  /** New lettering, for example on a delivered bar, has to reach the graphics card. */
+  #lettering() { if (this.atlas.fresh) { this.atlas.fresh = false; this.r.atlas = this.r.canvasTexture(this.atlas.canvas, this.r.atlas); } }
   get allControls() {
     const s = this.shop.controls, m = this.model.controls;
     if (this.controls?.a !== s || this.controls?.n !== s.length + m.length) this.controls = { a: s, n: s.length + m.length, list: [...m, ...s] };
@@ -110,7 +113,7 @@ export class App extends Emitter {
     if (part) { this.flying = { part, v: [260 + Math.random() * 300, 1500, 1900], w: 14, p: [this.lathe.jawFace + 30, 0, 0], a: 0 }; this.items.push(part); this.hand = part; }
     clearTimeout(this.crashTimer); this.crashTimer = setTimeout(() => this.emit('accident', { type }), 1500);
   }
-  recover() { this.flying = null; this.lathe.recover(); this.persist(); this.emit('parts'); this.wake(1); }
+  recover() { this.flying = null; this.lathe.recover(); this.approach(); this.persist(); this.emit('parts'); this.wake(1); }
 
   // --- parts -----------------------------------------------------------------
 
@@ -136,18 +139,34 @@ export class App extends Emitter {
     const L = this.lathe, p = this.hand; if (!p || L.wp || L.spinning) return;
     if (!fits(L.spec, p.stock)) { L.emit('blocked', { id: 'tooBig' }); return; }
     this.items = this.items.filter((q) => q !== p); this.hand = null; this.flying = null;
-    L.steady = null; L.mount(p, out); this.clearance(); this.emit('parts'); this.persist();
+    L.steady = null; L.mount(p, out); this.approach(); this.emit('parts'); this.persist();
   }
   unload(force) {
     const L = this.lathe; if (L.spinning && !force) { L.violate('handsRunning'); return null; }
     if (force) { L.rpm = 0; L.lever = 0; }
     const p = L.unload(); if (p) { this.items.push(p); this.hand = p; this.emit('parts'); this.persist(); } return p;
   }
+  /** Bring the carriage up to the work, the tip just in front of its end. */
+  approach() {
+    const L = this.lathe, w = L.wp; if (!w) return;
+    const s = w.part.stock, end = w.z0 + w.part.extent()[1], R = s.d * (s.shape === 'round' ? 0.5 : 0.75), [z, x] = L.tip(L.tool ?? this.tools[0]);
+    L.place(L.car + end + 8 - z, L.cross + R + 5 - x); this.clearance();
+  }
+  /** Tailstock up to the work. Carriage and tool go out of its way. */
+  tailNear() {
+    const L = this.lathe, T = L.tail, w = L.wp; if (!w || !T.tool) return;
+    const end = w.z0 + w.part.extent()[1], open = L.openDepth(), z = end + T.tool.reach + T.quill + (open > 5 ? 0 : 4) - open, over = L.car + L.gap + 2 - z;
+    if (over > 0 && L.canSlide) {
+      const s = w.part.stock, R = s.d * (s.shape === 'round' ? 0.5 : 0.75), [tz, tx] = L.tip();
+      if (!L.tool || tz - over > L.jawFace + 3) L.place(L.car - over, L.cross + Math.max(0, R + 6 - tx));
+    }
+    if (T.locked) L.lockTail(false); L.moveTail(z); this.wake(1);
+  }
   /** Move slides back so that nothing starts inside the work. */
   clearance() {
     const L = this.lathe, w = L.wp; if (!w) return;
     const end = w.z0 + w.part.extent()[1], [z, x] = L.tip(), R = w.part.stock.d * (w.part.stock.shape === 'round' ? 0.5 : 0.75);
-    if (L.tool && z < end + 4 && x < R + 5) { L.car += end + 12 - z; const x2 = L.tip()[1]; if (x2 < R + 5) L.cross += R + 8 - x2; }
+    if (L.tool && z < end + 4 && x < R + 5) { L.place(L.car + end + 8 - z); const x2 = L.tip()[1]; if (x2 < R + 5) L.place(L.car, L.cross + R + 5 - x2); }
     if (L.tail.tool ? L.tailTip < end + 1 : L.tail.z - L.tail.quill < end + 5) { L.tail.locked = false; L.tail.quill = 0; L.tail.z = Math.min(L.spec.centers + 60, end + (L.tail.tool?.reach ?? 0) + 60); }
     L.car = clamp(L.car, L.spec.travel.z[0], L.spec.travel.z[1]);
     L.tail.z = Math.max(L.tail.z, Math.min(L.spec.centers + 60, L.car + L.gap + 10));
@@ -162,7 +181,7 @@ export class App extends Emitter {
 
   mountTool(tool) {
     const L = this.lathe; if (L.setTool(tool) === false) return false;
-    if (tool) { L.pending = { z: 0, x: 0, comp: 0, quill: 0 }; this.clearance(); }
+    if (tool) { L.pending = { z: 0, x: 0, comp: 0, quill: 0 }; if (L.wp && L.tip()[0] > L.wp.z0 + L.wp.part.extent()[1] + 45) this.approach(); else this.clearance(); }
     this.wake(1); return true;
   }
   /** Change grade, nose, rake, width or bar: that is a new edge. */
@@ -197,7 +216,7 @@ export class App extends Emitter {
       work: [[end + 125, H + 300, 275], [Math.max(120, end - 20), H - 4, 8]],
       head: [[-150, H + 130, 1500], [-150, H - 90, 100]],
       drive: [[-1500, H + 130, 380], [-380, H - 100, 0]],
-      apron: [[330, H + 200, 1150], [270, H - 120, 180]],
+      apron: [[L.car + 80, H + 200, 1150], [L.car + 20, H - 120, 180]],
       tail: [[(w ? end + L.tail.z : L.tail.z * 2) / 2 + 260, H + 330, 900], [(w ? end + L.tail.z + 60 : L.tail.z * 2) / 2, H - 20, 0]],
       above: [[end - 10, H + 760, 90], [end - 10, H, 10]],
       rack: [[PLACES.rack[0] + 250, 1450, 1100], [PLACES.rack[0], 1000, PLACES.rack[2]]],
@@ -227,20 +246,28 @@ export class App extends Emitter {
     const moving = cam.update(dt), busy = L.spinning || L.cut.active || chips || this.flying || this.keys.size || Object.values(L.pending).some((v) => Math.abs(v) > 1e-4);
     this.awake -= dt;
     this.#adapt(dt, busy || moving);
-    if (!busy && !moving && this.awake <= 0) { this.stats.idle = true; return false; }
-    this.stats.idle = false;
+    if (!busy && !moving && this.awake <= 0) {
+      // nothing changes any more: spend the time on a cleaner picture, then rest
+      if (this.settings.quality === 'low' || this.still >= REFINE) { this.stats.idle = true; return false; }
+      this.still++; this.draw(this.still); return true;
+    }
+    this.stats.idle = false; this.still = 0;
     this.root.update(null); this.#parts(dt, H); this.draw(); return true;
   }
-  draw() {
+  draw(still = 0) {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return;
-    this.r.resize(w, h); this.cam.apply(this.r, w / h); this.r.render(this.root, this.time);
+    this.#lettering(); this.r.resize(w, h); this.cam.apply(this.r, w / h); this.r.render(this.root, this.time, still);
   }
-  /** Lower the resolution when frames take too long, raise it when idle. */
+  /** Lower the resolution when frames take too long, raise it again as soon as there is room. */
   #adapt(dt, active) {
-    if (this.settings.quality !== 'auto' || !active || dt > 0.25) return;
-    const s = this.stats, q = this.r.quality; s.ms += (dt * 1000 - s.ms) * 0.04; s.hold = (s.hold ?? 2) - dt; if (s.hold > 0) return;
-    if (s.ms > 21 && q.scale > 0.6) { q.scale = Math.max(0.6, q.scale * 0.86); if (q.scale < 0.8) q.ao = false; s.hold = 2.5; s.dropped = (s.dropped ?? 0) + 1; }
-    else if (s.ms < 13 && q.scale < this.maxScale && (s.dropped ?? 0) < 4) { q.scale = Math.min(this.maxScale, q.scale * 1.12); if (q.scale > 0.85) q.ao = true; s.hold = 6; }
+    const s = this.stats, q = this.r.quality, max = this.maxScale;
+    if (this.settings.quality !== 'auto' || !active) return;
+    if (dt > 0.09) { s.hold = Math.max(s.hold ?? 0, 0.5); return; } // a hiccup, not the graphics card
+    s.ms += (dt * 1000 - s.ms) * 0.04; s.hold = (s.hold ?? 2) - dt; if (s.hold > 0) return;
+    if (s.ms > 21 && q.scale > 0.6) {
+      if (s.raised) s.wait = Math.min(240, (s.wait || 6) * 3); // the last step up was too much
+      s.raised = false; q.scale = Math.max(0.6, q.scale * 0.86); if (q.scale < 0.8) q.ao = false; s.hold = 2.5;
+    } else if (s.ms < 17.6 && q.scale < max) { s.raised = true; q.scale = Math.min(max, q.scale * 1.12); if (q.scale > 0.85) q.ao = true; s.hold = Math.max(4, s.wait || 0); }
   }
   #hammer(dt) {
     const h = this.model.ham, L = this.lathe; h.visible = !!L.indicator && !!L.wp && !!this.centering; if (!h.visible) return;
@@ -306,7 +333,7 @@ export class App extends Emitter {
     }
     if (s.machine === L.spec.id) { L.sel = { ...L.sel, ...s.sel }; L.restoreDrive(s.drive); L.pot = s.pot ?? L.pot; L.compAngle = s.compAngle ?? 0; }
     const tool = this.tools.find((q) => q.id === s.tool); if (tool) L.tool = tool;
-    this.clearance(); this.emit('parts'); this.wake(1);
+    this.approach(); this.emit('parts'); this.wake(1);
   }
 }
 

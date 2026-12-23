@@ -2,7 +2,12 @@ import { M4, V3 } from '../core/math.js';
 import * as S from './shaders.js';
 import { NT } from '../sim/workpiece.js';
 
-const SHADOW = 2048;
+const SHADOW = 2048, REACH = 4600, DEPTH = 6600, PROBE = [300, 1300, 420];
+/** Frames that are averaged once the picture stands still. */
+export const REFINE = 24;
+const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r - 0.5; };
+// orientation of the six cube map faces: right, up and view direction
+const FACES = [[0, 0, -1, 0, -1, 0, 1, 0, 0], [0, 0, 1, 0, -1, 0, -1, 0, 0], [1, 0, 0, 0, 0, 1, 0, 1, 0], [1, 0, 0, 0, 0, -1, 0, -1, 0], [1, 0, 0, 0, -1, 0, 0, 0, 1], [-1, 0, 0, 0, -1, 0, 0, 0, -1]];
 
 /** A rigid set of triangles with a model matrix. Children inherit transforms. */
 export class Node {
@@ -23,8 +28,10 @@ export class Node {
 }
 
 /**
- * WebGL2 renderer: one PBR über-shader, image based light from a procedural
- * studio, a sun with PCF shadows, half resolution AO and a neutral tone map.
+ * WebGL2 renderer: one PBR über-shader, image based light captured from the
+ * workshop itself, a key light with soft shadows in two cascades, half
+ * resolution AO and a neutral tone map. A still picture is refined by averaging
+ * jittered frames, so quality does not cost anything while things move.
  */
 export class Renderer {
   constructor(canvas) {
@@ -32,28 +39,27 @@ export class Renderer {
     if (!gl) throw new Error('WebGL2');
     this.gl = gl; this.canvas = canvas;
     this.hdr = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
-    this.quality = { scale: 1, ao: true, bloom: true, msaa: 4, shadow: true };
+    this.quality = { scale: 1, ao: true, bloom: true, msaa: 4, taps: 12, deep: true };
     this.prog = {
       main: this.#program(S.mainVS, S.mainFS), shadow: this.#program(S.shadowVS, S.shadowFS),
       work: this.#program(S.workVS, S.workFS), workShadow: this.#program(S.workShadowVS, S.shadowFS),
-      chip: this.#program(S.chipVS, S.chipFS), dot: this.#program(S.dotVS, S.dotFS),
-      ao: this.#program(S.quadVS, S.aoFS), post: this.#program(S.quadVS, S.postFS), blur: this.#program(S.quadVS, S.blurFS),
+      chip: this.#program(S.chipVS, S.chipFS), chipShadow: this.#program(S.chipShadowVS, S.shadowFS), dot: this.#program(S.dotVS, S.dotFS),
+      ao: this.#program(S.quadVS, S.aoFS), aoBlur: this.#program(S.quadVS, S.aoBlurFS), show: this.#program(S.quadVS, S.showFS), post: this.#program(S.quadVS, S.postFS), blur: this.#program(S.quadVS, S.blurFS),
     };
     this.vao0 = gl.createVertexArray();
     this.ubo = gl.createBuffer();
-    this.frame = new Float32Array(16 * 2 + 4 * 13);
+    this.frame = new Float32Array(16 * 3 + 4 * 17);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
     gl.bufferData(gl.UNIFORM_BUFFER, this.frame.byteLength, gl.DYNAMIC_DRAW);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
     this.sun = V3.norm([-0.42, 0.86, 0.5]);
-    this.sunPower = 2.2;
+    this.sunPower = 2.2; this.exposure = 0.96;
     this.lamp = [0, 0, 0, 0];
     this.#shadowMap(); this.#environment();
     this.view = M4.identity(); this.proj = M4.identity(); this.vp = M4.identity(); this.eye = [0, 0, 0];
     this.works = []; this.chips = null; this.dots = null;
     this.stats = { calls: 0, tris: 0 };
-    this.shadowCenter = [350, 900, 0]; this.shadowSize = 1500;
-    this.shadowDirty = true;
+    this.room = null; this.probed = false; this.tick = 0; this.at = [350, 900, 0]; this.dist = 2500;
   }
 
   #program(vs, fs) {
@@ -77,7 +83,7 @@ export class Renderer {
       const b = gl.getUniformBlockIndex(pr.p, 'Frame');
       if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(pr.p, b, 0);
       gl.useProgram(pr.p);
-      for (const [name, unit] of [['uEnv', 0], ['uShadowMap', 1], ['uAtlas', 2], ['uScreen', 3], ['uMap', 4], ['uAttr', 5]]) if (pr.u[name]) gl.uniform1i(pr.u[name], unit);
+      for (const [name, unit] of [['uEnv', 0], ['uShadowMap', 1], ['uAtlas', 2], ['uScreen', 3], ['uMap', 4], ['uAttr', 5], ['uShadowRaw', 6]]) if (pr.u[name]) gl.uniform1i(pr.u[name], unit);
     }
     gl.useProgram(pr.p);
     return pr.u;
@@ -113,50 +119,89 @@ export class Renderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       const e = gl.getExtension('EXT_texture_filter_anisotropic');
-      if (e) gl.texParameterf(gl.TEXTURE_2D, e.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+      if (e) gl.texParameterf(gl.TEXTURE_2D, e.TEXTURE_MAX_ANISOTROPY_EXT, 16);
     }
     return tex;
   }
 
   #shadowMap() {
-    const gl = this.gl;
+    const gl = this.gl, A = gl.TEXTURE_2D_ARRAY;
     this.shadowTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.shadowFbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0);
-    gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+    gl.bindTexture(A, this.shadowTex);
+    gl.texStorage3D(A, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW, 2);
+    // two ways to read it: compared and filtered, or the plain depth of the blocker
+    this.shadowSampler = [gl.LINEAR, gl.NEAREST].map((f, raw) => {
+      const q = gl.createSampler();
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(q, k, f);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.samplerParameteri(q, k, gl.CLAMP_TO_EDGE);
+      if (!raw) gl.samplerParameteri(q, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+      return q;
+    });
+    this.shadowFbo = [0, 1].map((i) => {
+      const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, this.shadowTex, 0, i);
+      gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); return f;
+    });
+  }
+  #bindShadow(on) {
+    const gl = this.gl;
+    for (const [unit, q] of [[1, 0], [6, 1]]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D_ARRAY, on ? this.shadowTex : null); gl.bindSampler(unit, on ? this.shadowSampler[q] : null); }
   }
 
-  /** Render the studio into a cube map, prefilter it and derive diffuse light. */
+  #cube(size, mips) {
+    const gl = this.gl, t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, t);
+    gl.texStorage2D(gl.TEXTURE_CUBE_MAP, mips, gl.RGBA16F, size, size);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    return t;
+  }
+
+  /**
+   * Photograph the room from the place of the machine and light everything with
+   * that picture. `box` = {x, y, z} holds the walls, so reflections line up.
+   */
+  probe(root, box) {
+    const gl = this.gl, size = 512, src = this.#cube(size, 10), fbo = gl.createFramebuffer(), depth = gl.createRenderbuffer();
+    root.update(null);
+    this.room = [[box.x[0], 0, box.z[0]], [box.x[1], box.y, box.z[1]]];
+    const solid = []; root.walk((n) => { if (n.mesh) { bounds(n); if (n.alpha === 1) solid.push(n); } });
+    const keep = this.vp; this.eye = PROBE;
+    this.#shadows(solid, true);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, size, size);
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+    const near = 60, far = 12000, z = (far + near) / (far - near);
+    FACES.forEach((m, f) => {
+      const row = (i) => [m[i * 3], m[i * 3 + 1], m[i * 3 + 2]], [a, b, c] = [row(0), row(1), row(2)], t = (v) => -V3.dot(v, PROBE);
+      this.vp = Float32Array.from([0, 1, 2, 3].flatMap((i) => (i < 3 ? [a[i], b[i], c[i] * z, c[i]] : [t(a), t(b), t(c) * z - (2 * far * near) / (far - near), t(c)])));
+      this.#frame(0, true);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, src, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+      gl.viewport(0, 0, size, size); gl.clearColor(0.5, 0.5, 0.5, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      this.#textures(); const u = this.#use(this.prog.main);
+      for (const n of solid) this.#draw(n, u, true);
+    });
+    this.#bindShadow(false); gl.deleteFramebuffer(fbo); gl.deleteRenderbuffer(depth);
+    gl.deleteTexture(this.envTex); this.#light(src, size, 10, 0.62);
+    this.vp = keep; this.probed = true;
+  }
+
+  /** Procedural studio: lights the photograph of the room. */
   #environment() {
-    const gl = this.gl, size = 256, mips = 7;
-    const faces = [[0, 0, -1, 0, -1, 0, 1, 0, 0], [0, 0, 1, 0, -1, 0, -1, 0, 0], [1, 0, 0, 0, 0, 1, 0, 1, 0], [1, 0, 0, 0, 0, -1, 0, -1, 0], [1, 0, 0, 0, -1, 0, 0, 0, 1], [-1, 0, 0, 0, -1, 0, 0, 0, -1]];
-    const cube = () => {
-      const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, t);
-      gl.texStorage2D(gl.TEXTURE_CUBE_MAP, mips, gl.RGBA16F, size, size);
-      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      return t;
-    };
-    const src = cube(), dst = cube(), fbo = gl.createFramebuffer();
+    const gl = this.gl, size = 128, mips = 8, src = this.#cube(size, mips), fbo = gl.createFramebuffer(), env = this.#program(S.quadVS, S.envFS);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.bindVertexArray(this.vao0); gl.disable(gl.DEPTH_TEST); gl.viewport(0, 0, size, size);
+    const u = this.#use(env);
+    FACES.forEach((m, f) => { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, src, 0); gl.uniformMatrix3fv(u.uFace, false, m); gl.drawArrays(gl.TRIANGLES, 0, 3); });
+    gl.deleteFramebuffer(fbo); this.#light(src, size, mips, 0);
+  }
+
+  /** Prefilter a cube map for reflections and derive the diffuse light. `level` sets the mean brightness from above. */
+  #light(src, size, levels, level) {
+    const gl = this.gl, faces = FACES, mips = 7, out = size, dst = this.#cube(out, mips), fbo = gl.createFramebuffer(), pre = (this.pre ??= this.#program(S.quadVS, S.prefilterFS));
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.bindVertexArray(this.vao0); gl.disable(gl.DEPTH_TEST);
-    const draw = (prog, tex, lvl, extra) => {
-      const u = this.#use(prog); extra?.(u);
-      for (let f = 0; f < 6; f++) {
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, tex, lvl);
-        gl.viewport(0, 0, size >> lvl, size >> lvl);
-        gl.uniformMatrix3fv(u.uFace, false, faces[f]); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      }
-    };
-    const env = this.#program(S.quadVS, S.envFS), pre = this.#program(S.quadVS, S.prefilterFS);
-    draw(env, src, 0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, src); gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, src); gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
     // diffuse: project a tiny version on spherical harmonics
     const sh = Array.from({ length: 9 }, () => [0, 0, 0]); let W = 0;
-    const lvl = 4, n = size >> lvl, px = new Float32Array(n * n * 4);
+    const lvl = levels - 5, n = size >> lvl, px = new Float32Array(n * n * 4);
     for (let f = 0; f < 6; f++) {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, src, lvl);
       gl.readPixels(0, 0, n, n, gl.RGBA, gl.FLOAT, px);
@@ -171,8 +216,13 @@ export class Renderer {
     }
     // convolution with the cosine lobe, basis constants folded in, divided by pi
     const A = [1, 2 / 3, 2 / 3, 2 / 3, 0.25, 0.25, 0.25, 0.25, 0.25], K = [0.282095, 0.488603, 0.488603, 0.488603, 1.092548, 1.092548, 0.315392, 1.092548, 0.546274];
-    this.sh = sh.map((v, i) => v.map((q) => ((q * 4 * Math.PI) / W) * A[i] * K[i] * 0.72));
-    for (let m = 0; m < mips; m++) draw(pre, dst, m, (u) => { gl.uniform1i(u.uSrc, 0); gl.uniform1f(u.uRough, Math.max(0.03, (m / (mips - 1)) ** 2)); });
+    const k = (4 * Math.PI) / W, up = [0, 1, 2].map((c) => (sh[0][c] * K[0] + sh[1][c] * A[1] * K[1]) * k), gain = level ? level / (up[0] * 0.3 + up[1] * 0.6 + up[2] * 0.1) : 1;
+    this.sh = sh.map((v, i) => v.map((q) => q * k * A[i] * K[i] * (level ? gain : 0.72)));
+    const u = this.#use(pre); gl.uniform1i(u.uSrc, 0); gl.uniform1f(u.uGain, gain);
+    for (let m = 0; m < mips; m++) {
+      gl.uniform1f(u.uCount, [8, 32, 64][m] ?? 96); gl.uniform1f(u.uRough, Math.max(0.03, (m / (mips - 1)) ** 2)); gl.viewport(0, 0, out >> m, out >> m);
+      for (let f = 0; f < 6; f++) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, dst, m); gl.uniformMatrix3fv(u.uFace, false, faces[f]); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    }
     gl.deleteTexture(src); gl.deleteFramebuffer(fbo);
     this.envTex = dst; this.envMips = mips - 1;
   }
@@ -180,13 +230,13 @@ export class Renderer {
   resize(w, h) {
     const q = this.quality;
     const W = Math.max(2, Math.round(w * q.scale)), H = Math.max(2, Math.round(h * q.scale));
-    if (this.w === W && this.h === H && this.msaa === q.msaa) return false;
+    if (this.w === W && this.h === H && this.msaa === q.msaa && this.deep === q.deep) return false;
     const gl = this.gl;
     this.canvas.width = W; this.canvas.height = H;
-    this.w = W; this.h = H; this.msaa = q.msaa;
+    this.w = W; this.h = H; this.msaa = q.msaa; this.deep = q.deep;
     for (const t of this.targets ?? []) t();
     const free = this.targets = [];
-    const fmt = this.hdr ? gl.R11F_G11F_B10F : gl.RGBA8;
+    const fmt = !this.hdr ? gl.RGBA8 : q.deep ? gl.RGBA16F : gl.R11F_G11F_B10F, wide = this.hdr ? gl.RGBA16F : gl.RGBA8;
     const samples = Math.min(q.msaa, gl.getInternalformatParameter(gl.RENDERBUFFER, fmt, gl.SAMPLES)?.[0] ?? 0);
     const rb = (f) => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, f, W, H); free.push(() => gl.deleteRenderbuffer(r)); return r; };
     const tex = (f, w2, h2, filter) => {
@@ -201,14 +251,15 @@ export class Renderer {
     this.colorTex = tex(fmt, W, H, gl.LINEAR); this.depthTex = tex(gl.DEPTH_COMPONENT24, W, H, gl.NEAREST);
     this.resFbo = fb(() => { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.colorTex, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depthTex, 0); });
     this.aoSize = [Math.ceil(W / 2), Math.ceil(H / 2)]; this.blSize = [Math.ceil(W / 4), Math.ceil(H / 4)];
-    this.aoTex = tex(gl.R8, ...this.aoSize, gl.LINEAR);
-    this.aoFbo = fb(() => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.aoTex, 0));
-    this.bl = [0, 1].map(() => { const t = tex(fmt, ...this.blSize, gl.LINEAR); return { t, f: fb(() => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)) }; });
+    const target = (f, size, filter) => { const t = tex(f, ...size, filter); return { t, f: fb(() => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)) }; };
+    this.ao = [0, 1].map(() => target(this.hdr ? gl.RG16F : gl.RGBA8, this.aoSize, gl.NEAREST));
+    this.bl = [0, 1].map(() => target(fmt, this.blSize, gl.LINEAR));
+    this.sum = target(wide, [W, H], gl.NEAREST);
     return true;
   }
 
   camera(eye, at, fov, near = 25, far = 24000, shift = [0, 0]) {
-    this.eye = eye; this.near = near; this.far = far;
+    this.eye = eye; this.at = at; this.dist = V3.len(V3.sub(eye, at)); this.near = near; this.far = far;
     this.proj = M4.perspective(fov, this.w / this.h, near, far);
     this.proj[8] = shift[0]; this.proj[9] = shift[1]; // off-centre when a sheet covers part of the picture
     this.view = M4.lookAt(eye, at); this.vp = M4.mul(this.proj, this.view); this.inv = null;
@@ -221,38 +272,72 @@ export class Renderer {
     return { o: this.eye, d: V3.norm(V3.sub(p, this.eye)) };
   }
 
-  render(root, time) {
+  /** Shared uniforms of a pass. `raw` writes plain light for the room picture. */
+  #frame(time, raw = false) {
+    const gl = this.gl, f = this.frame, q = this.quality, [lo, hi] = this.room ?? [[0, 0, 0], [0, 0, 0]];
+    f.set(this.vp, 0); this.shadowVP.forEach((m, i) => f.set(m, 16 + i * 16));
+    f.set([...this.eye, time % 1000], 48); f.set([...this.sun, this.sunPower], 52);
+    this.sh.forEach((v, i) => f.set([...v, 0], 56 + i * 4));
+    f.set(raw ? [0, 0, 0, 0] : this.lamp, 92); f.set([raw ? 1 : 0, this.envMips, raw ? 3.2 : 1, raw ? 1.6 : 1], 96);
+    f.set([...PROBE, this.probed ? 1 : 0], 100); f.set([...lo, raw ? 24 : q.taps], 104); f.set([...hi, this.tick], 108); f.set([this.near0, REACH, DEPTH, SHADOW], 112);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, f);
+  }
+  #textures() {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.envTex); this.#bindShadow(true);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+  }
+
+  /** Depth from the key light: a sharp map around the subject and a coarse one of the whole room. */
+  #shadows(solid, far) {
+    const gl = this.gl;
+    const dist = Math.max(260, Math.min(1700, this.dist * 0.62)), size = this.near0 = 2 ** (Math.ceil(Math.log2(dist) * 4) / 4), step = (size * 2) / SHADOW;
+    const maps = [[this.at, size], [[200, 900, 500], REACH]];
+    this.shadowVP = maps.map(([c, r]) => {
+      const v = M4.lookAt(V3.add(c, V3.mul(this.sun, 3000)), c), s = step * 8, p = V3.dot([v[0], v[4], v[8]], c), q = V3.dot([v[1], v[5], v[9]], c);
+      // move in whole texels, otherwise edges crawl with the camera
+      const m = M4.ortho(-r, r, -r, r, 100, 100 + DEPTH); if (r === size) { m[12] += (p - Math.round(p / s) * s) / r; m[13] += (q - Math.round(q / s) * s) / r; }
+      return M4.mul(m, v);
+    });
+    this.#frame(0);
+    this.#bindShadow(false); gl.viewport(0, 0, SHADOW, SHADOW); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+    for (const i of far ? [0, 1] : [0]) {
+      const m = this.shadowVP[i], r = maps[i][1];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo[i]); gl.clear(gl.DEPTH_BUFFER_BIT);
+      let u = this.#use(this.prog.shadow); gl.uniform1i(u.uLayer, i);
+      for (const n of solid) if (n.shadow) { const p = M4.point(m, n.mid), k = 1 + n.rad / r; if (Math.abs(p[0]) < k && Math.abs(p[1]) < k) this.#draw(n, u); }
+      if (this.probed) {
+        u = this.#use(this.prog.workShadow); gl.uniform1i(u.uLayer, i); this.#works(this.prog.workShadow, true);
+        if (!i && this.chips?.count) { u = this.#use(this.prog.chipShadow); gl.uniform1i(u.uLayer, i); this.#instanced(this.prog.chipShadow, this.chips, gl.TRIANGLE_STRIP, 96); }
+      }
+    }
+  }
+
+  /** Draw a frame. `still` counts the frames since the picture last changed; they are averaged. */
+  render(root, time, still = 0) {
     const gl = this.gl;
     root.update(null);
-    const solid = [], clear = [];
-    root.walk((n) => { if (n.mesh) (n.alpha > 0 && n.alpha < 1 ? clear : solid).push(n); });
-    const lv = M4.lookAt(V3.add(this.shadowCenter, V3.mul(this.sun, 3000)), this.shadowCenter);
-    const s = this.shadowSize, shadowVP = M4.mul(M4.ortho(-s, s, -s, s, 200, 6500), lv);
-    const f = this.frame;
-    f.set(this.vp, 0); f.set(shadowVP, 16); f.set([...this.eye, time % 1000], 32); f.set([...this.sun, this.sunPower], 36);
-    this.sh.forEach((v, i) => f.set([...v, 0], 40 + i * 4));
-    f.set(this.lamp, 76); f.set([1, this.envMips, 0, 0], 80);
-    gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, f);
+    const jx = this.proj[8], jy = this.proj[9], view = this.vp;
+    this.tick = still; // same noise in every moving frame, otherwise it shimmers
+    if (still) { this.proj[8] += (halton(still, 2) * 2) / this.w; this.proj[9] += (halton(still, 3) * 2) / this.h; this.vp = M4.mul(this.proj, this.view); }
+    const solid = [], clear = [], all = [], v = this.vp;
+    // side planes of the view, nothing outside is drawn
+    const planes = [[0, 1], [0, -1], [1, 1], [1, -1]].map(([i, s]) => { const p = [0, 1, 2, 3].map((k) => v[k * 4 + 3] + s * v[k * 4 + i]), l = Math.hypot(p[0], p[1], p[2]); return p.map((q) => q / l); });
+    root.walk((n) => {
+      if (!n.mesh) return; bounds(n); const glass = n.alpha > 0 && n.alpha < 1; if (!glass) all.push(n);
+      for (const p of planes) if (V3.dot(p, n.mid) + p[3] < -n.rad) return;
+      (glass ? clear : solid).push(n);
+    });
     this.stats.calls = 0; this.stats.tris = 0;
+    this.count = (this.count ?? -1) + 1;
+    this.#shadows(all, this.count % 12 === 0 || still === 1);
+    this.#frame(time);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
-
-    // shadow pass
-    if (this.quality.shadow || this.shadowDirty) {
-      this.shadowDirty = false;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.viewport(0, 0, SHADOW, SHADOW); gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3);
-      const u = this.#use(this.prog.shadow);
-      for (const n of solid) if (n.shadow) this.#draw(n, u);
-      this.#works(this.prog.workShadow, true);
-      gl.disable(gl.POLYGON_OFFSET_FILL);
-    }
 
     // main pass
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.msFbo); gl.viewport(0, 0, this.w, this.h);
     gl.clearColor(0.62, 0.65, 0.68, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.envTex);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+    this.#textures();
     let u = this.#use(this.prog.main);
     for (const n of solid) this.#draw(n, u, true);
     this.#works(this.prog.work, false);
@@ -272,7 +357,9 @@ export class Renderer {
 
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msFbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.resFbo);
     gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-    this.#post();
+    this.#bindShadow(false);
+    this.#post(still);
+    this.proj[8] = jx; this.proj[9] = jy; this.vp = view;
   }
 
   #draw(n, u, full) {
@@ -316,26 +403,35 @@ export class Renderer {
     this.stats.calls++; this.stats.tris += b.count * (verts - 2);
   }
 
-  #post() {
+  #post(still) {
     const gl = this.gl, q = this.quality;
     gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.vao0);
-    const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.aoFbo); gl.viewport(0, 0, ...this.aoSize);
-    if (q.ao) {
-      const u = this.#use(this.prog.ao); bind(4, this.depthTex); gl.uniform1i(u.uDepth, 4); gl.uniform4f(u.uProj, this.proj[0], this.proj[5], this.near, this.far);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    } else { gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }, quad = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const ao = q.ao && this.hdr, proj = [this.proj[0], this.proj[5], this.near, this.far];
+    if (ao) {
+      gl.viewport(0, 0, ...this.aoSize); gl.bindFramebuffer(gl.FRAMEBUFFER, this.ao[0].f);
+      let u = this.#use(this.prog.ao); bind(4, this.depthTex); gl.uniform1i(u.uDepth, 4); gl.uniform4f(u.uProj, ...proj); gl.uniform4f(u.uShift, this.proj[8], this.proj[9], still, 0); quad();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.ao[1].f); u = this.#use(this.prog.aoBlur); bind(4, this.ao[0].t); gl.uniform1i(u.uAO, 4); quad();
+    }
     if (q.bloom) {
       const u = this.#use(this.prog.blur); gl.uniform1i(u.uSrc, 4); gl.viewport(0, 0, ...this.blSize);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.bl[0].f); bind(4, this.colorTex); gl.uniform4f(u.uD, 1.4 / this.blSize[0], 0, 1.6, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.bl[1].f); bind(4, this.bl[0].t); gl.uniform4f(u.uD, 0, 1.4 / this.blSize[1], 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.bl[0].f); bind(4, this.colorTex); gl.uniform4f(u.uD, 1.4 / this.blSize[0], 0, 1.6, 0); quad();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.bl[1].f); bind(4, this.bl[0].t); gl.uniform4f(u.uD, 0, 1.4 / this.blSize[1], 0, 0); quad();
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.w, this.h);
-    const u = this.#use(this.prog.post); bind(4, this.colorTex); bind(5, this.aoTex); bind(6, this.bl[1].t);
-    gl.uniform1i(u.uColor, 4); gl.uniform1i(u.uAO, 5); gl.uniform1i(u.uBloom, 6); gl.uniform4f(u.uP, 0.74, q.ao ? 0.95 : 0, q.bloom ? 0.1 : 0, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.invalidateFramebuffer?.(gl.FRAMEBUFFER, []);
+    gl.viewport(0, 0, this.w, this.h); gl.bindFramebuffer(gl.FRAMEBUFFER, this.sum.f);
+    if (still) { gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, 1 / still); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); }
+    let u = this.#use(this.prog.post); bind(4, this.colorTex); bind(5, this.ao[1].t); bind(6, this.bl[1].t); bind(3, this.depthTex);
+    gl.uniform1i(u.uColor, 4); gl.uniform1i(u.uAO, 5); gl.uniform1i(u.uBloom, 6); gl.uniform1i(u.uDepth, 3); gl.uniform4f(u.uProj, ...proj);
+    gl.uniform4f(u.uP, this.exposure, ao ? 1 : 0, q.bloom ? 0.08 : 0, 0.12); quad();
+    gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    u = this.#use(this.prog.show); bind(4, this.sum.t); gl.uniform1i(u.uSrc, 4); quad();
+    bind(4, null); bind(5, null); bind(3, null); // they are render targets again in the next frame
   }
+}
+/** Bounding sphere of a node in the room. */
+function bounds(n) {
+  const m = n.mesh, w = n.world, h = V3.mul(V3.sub(m.hi, m.lo), 0.5);
+  n.mid = M4.point(w, V3.lerp(m.lo, m.hi, 0.5)); n.rad = V3.len(h) * Math.max(Math.hypot(w[0], w[1], w[2]), Math.hypot(w[4], w[5], w[6]), Math.hypot(w[8], w[9], w[10]));
 }
 const dist = (n, e) => { const m = n.mesh, c = M4.point(n.world, [(m.lo[0] + m.hi[0]) / 2, (m.lo[1] + m.hi[1]) / 2, (m.lo[2] + m.hi[2]) / 2]); return V3.len(V3.sub(c, e)); };
 

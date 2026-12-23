@@ -70,7 +70,8 @@ export function console_(app, ui) {
       : h('div.cell.feed', h('h3', t('cell.drive')), h('div.col', h('div', { 'data-ctl': 'feed' }, live.seg([['z', 'Z', t('feed.z')], [null, '0', t('feed.off')], ['x', 'X', t('feed.x')]], () => L().feedAxis, (v) => L().setFeed(v))),
       h('div', { 'data-ctl': 'feedDir' }, live.seg([[-1, '←', t('dir.in')], [1, '→', t('dir.out')]], () => L().feedDir, (v) => L().setFeedDir(v))),
       sw('halfNut', () => L().halfNut, (v) => L().setHalfNut(v), t('nut.title')), sw('stop', () => L().stopZ !== null, (v) => { L().stopZ = v ? L().car : null; app.wake(); }, t('stop.title')))),
-    h('div.cell.axes', h('div.wheels', wheel(app, live, 'z', t('axis.z')), wheel(app, live, 'x', t('axis.x')), wheel(app, live, 'comp', t('axis.comp')), wheel(app, live, 'quill', t('axis.quill')))));
+    h('div.cell.axes', h('div.wheels', wheel(app, live, 'z', t('axis.z')), wheel(app, live, 'x', t('axis.x')), wheel(app, live, 'comp', t('axis.comp')), wheel(app, live, 'quill', t('axis.quill'))),
+      h('div.free', { title: t('free.t') }, sw('free', () => app.settings.freeMove, (v) => ui.freeMove(v)), h('small', t('free.tag')))));
   return { el, live };
 }
 
